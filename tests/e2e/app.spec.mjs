@@ -1,0 +1,55 @@
+import { test, expect } from '@playwright/test';
+import { fileURLToPath } from 'node:url';
+const here = (p) => fileURLToPath(new URL(p, import.meta.url));
+
+test.beforeEach(async ({ page }) => {
+  page.on('pageerror', (e) => { throw e; });
+  // fake pose engine, and expose the crop so the fake can answer in crop coordinates
+  await page.route('**/vendor/mediapipe/vision_bundle.mjs*', (r) => r.fulfill({ path: here('./fake-engine.mjs'), contentType: 'text/javascript' }));
+  await page.route('**/js/app.js*', async (r) => {
+    const res = await r.fetch(); const body = (await res.text()).replace('src = crop;', 'src = crop; window.__crop = { sx, sy, sd };');
+    await r.fulfill({ response: res, body });
+  });
+  await page.goto('/index.html');
+  await expect(page.locator('#engine')).toHaveText('Ready', { timeout: 120000 });
+  await expect(page.locator('#ver')).toContainText('version');
+});
+
+test('landing page explains how to use and how to film', async ({ page }) => {
+  await expect(page.getByRole('heading', { name: 'How to use' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'How to film the video' })).toBeVisible();
+});
+
+test('tap the runner, analyse, report, PDF and video', async ({ page }) => {
+  await page.fill('#rname', 'Test Runner');
+  await page.fill('#height', '172');
+  await page.setInputFiles('#file', here('./fixtures/blank-1280x720-30fps.mp4'));
+  await expect(page.locator('#pickBar')).toBeVisible();
+  // pressing Analyse before tapping explains what to do
+  await page.click('#startAn');
+  await expect(page.locator('#pickHint')).toContainText('First tap on the runner');
+  const box = await page.locator('#cv').boundingBox();
+  await page.mouse.click(box.x + box.width * (640 / 1280), box.y + box.height * (400 / 720));
+  await expect(page.locator('#pickHint')).toContainText('Runner selected');
+  await page.click('#startAn');
+  await expect(page.locator('#report')).toHaveClass(/on/, { timeout: 180000 });
+  await expect(page.locator('#headline')).toContainText('steps/min');
+  await expect(page.locator('#good li').first()).toBeVisible();
+  await expect(page.locator('#cards .card').first()).toBeVisible();
+  // PDF
+  await page.click('#dlPdf');
+  const row = page.locator('.ready[data-kind="PDF report"]');
+  await expect(row).toBeVisible({ timeout: 60000 });
+  const [dl] = await Promise.all([page.waitForEvent('download'), row.locator('a').click()]);
+  expect(dl.suggestedFilename()).toMatch(/^Astro Test Runner running analysis \d{4}-\d{2}-\d{2}\.pdf$/);
+  // video
+  await page.click('#dlVideo');
+  await expect(page.locator('.ready[data-kind="Video"]')).toBeVisible({ timeout: 180000 });
+});
+
+test('whole frame analysis works without tapping', async ({ page }) => {
+  await page.setInputFiles('#file', here('./fixtures/blank-1280x720-30fps.mp4'));
+  await page.click('#startAll');
+  await expect(page.locator('#report')).toHaveClass(/on/, { timeout: 180000 });
+  await expect(page.locator('#headline')).toContainText('steps/min');
+});

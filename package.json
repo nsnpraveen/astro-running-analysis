@@ -1,0 +1,20 @@
+{
+  "name": "astro-running-analysis",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Astro Sports and Fitness – running form analysis in the browser (static site, no build step).",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/unit/*.test.mjs",
+    "bench": "node bench/run.mjs --n 400 --md bench/RESULTS.md",
+    "bench:check": "node bench/check.mjs",
+    "e2e": "playwright test",
+    "check": "npm test && npm run bench:check && npm run e2e",
+    "serve": "python3 -m http.server 8000",
+    "version:bump": "node scripts/bump-version.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0"
+  },
+  "engines": { "node": ">=20" }
+}

@@ -1,45 +1,66 @@
 # Astro Sports and Fitness – Running form analysis
 
-A website that analyses a slow-motion running video right in the phone's browser (iPhone and Android). No app install, no server, no account.
+A website that analyses a slow-motion running video right in the phone's browser (iPhone and Android). No app install, no server, no account. Videos never leave the device.
+
+**Live:** https://nsnpraveen.github.io/astro-running-analysis/
 
 - Tap the runner you want: the app follows only that person, even in a group session
-- Detects the runner's skeleton on every frame (MediaPipe Pose Landmarker)
-- Side view: cadence, ground contact time, knee bend at landing, overstriding, hip push-off, trunk lean, vertical bounce
+- Skeleton on every frame (MediaPipe Pose Landmarker), viewer with frame stepping
+- Side view: cadence, ground contact time, knee bend at landing, max knee bend, shin angle, overstride, hip push-off, trunk lean, vertical bounce, foot strike
 - View from behind: hip drop, knee moving inward, feet crossing the midline, left/right balance
-- Lists the mistakes with why they matter, how to fix them and a drill
-- Makes an annotated MP4 that pauses on every mistake, and a PDF report with strengths, areas of improvement and a 4-week plan; Share sends them to WhatsApp, Mail or Drive on phones (Download on computers)
+- Strengths, areas of improvement with fixes and drills, form score, confidence label on every number
+- Annotated MP4 that pauses on every mistake, and a PDF report with a 4-week plan; Share sends them to WhatsApp, Mail or Drive on phones
+- Quality checks: refuses clips it cannot measure (walking, camera moves, another person, runner too far away) instead of inventing numbers
 
-Videos never leave the device: everything runs in the browser.
+## How the analysis works (`js/analysis.js`)
 
-## Put it online (free, GitHub Pages)
+1. **Clean up**: landmarks to pixels; keep one person and one steady stretch (size and position consistency); outliers removed with a rolling median and MAD; short gaps filled.
+2. **Rhythm and slow motion**: step period from the hip's vertical bounce (autocorrelation); the slow-motion factor is the power of two that puts cadence in the human range (files at 50 fps or more are real time).
+3. **Filtering**: zero-phase 2nd-order Butterworth low-pass at 12 Hz real time for angles (the usual setting for running kinematics), 25 Hz for foot heights.
+4. **Foot contacts**: foot height above its ground line with a noise-adaptive threshold and hysteresis; landing and toe-off are refined between frames (linear descent before landing, accelerating lift at toe-off).
+5. **Metrics** at the exact event times; scale from the runner's own body chain (ankle + shank + thigh + trunk = 0.818 x height); typical ranges scaled to the runner's height; confidence from landmark noise, number of steps and frame rate.
 
-1. Make the repo **public** (free GitHub Pages needs a public repo).
-2. Settings → Pages → Build and deployment → Source: **Deploy from a branch** → Branch: **main**, folder **/ (root)** → Save.
-3. After a minute the site is live at `https://<your-username>.github.io/<repo-name>/`. Share that link with coaches and runners.
+## Accuracy
 
-Any other static host works too (Netlify, Cloudflare Pages, Vercel): upload the folder as it is. The site must be served over HTTPS.
+`bench/` simulates side-view runners with known answers (height 150–195 cm with varied leg length, cadence 152–190, contact 190–330 ms, treadmill and overground, four capture setups, landmark jitter 0–3% of leg length, dropped frames and outlier points) and measures the app's error. Latest results: [bench/RESULTS.md](bench/RESULTS.md).
 
-## Run it locally
+This measures the maths, not the pose model. Published studies of the same model (BlazePose) report joint angles within about 2–3° of hand-measured or lab values for side-view running video in good conditions.
 
-```
-python3 -m http.server 8000
-```
+## Project layout
 
-Then open http://localhost:8000.
-
-## Files
-
-| File | What it is |
+| Path | What it is |
 | --- | --- |
-| `index.html` | The app: landing page and guide, viewer, report, video and PDF export |
-| `analysis.js` | Gait maths: angles, foot contacts, cadence, metrics |
-| `vision_bundle.mjs`, `wasm/` | MediaPipe Tasks Vision runtime (Apache 2.0) |
-| `pose_landmarker_full.task` | MediaPipe Pose Landmarker (full) model (Apache 2.0) |
-| `jspdf.umd.min.js` | jsPDF (MIT) for the PDF report |
-| `mp4-muxer.js` | mp4-muxer (MIT) for the MP4 export |
+| `index.html`, `css/app.css` | Page markup and styles |
+| `js/app.js` | UI: video, tap the runner, tracking, viewer, report, video and PDF export |
+| `js/analysis.js` | Gait maths (pure, tested) |
+| `js/coach.js` | Mistakes, strengths, fixes, drills, form score (pure, tested) |
+| `vendor/` | MediaPipe Tasks Vision runtime (Apache 2.0), jsPDF (MIT), mp4-muxer (MIT) |
+| `models/pose_landmarker_full.task` | MediaPipe Pose Landmarker (full) model (Apache 2.0) |
+| `bench/` | Synthetic runner simulator, benchmark, regression gate, results |
+| `tests/unit/`, `tests/e2e/` | Unit tests (node:test) and browser tests (Playwright, with a stand-in pose engine) |
+| `scripts/bump-version.mjs` | Stamps a new version on every file so caches refresh |
+| `.github/workflows/ci.yml` | Runs unit tests, the benchmark gate and browser tests on every push |
 
-Angles are 2D estimates from a single camera. Ranges are typical values for recreational runners, not medical limits.
+## Develop
+
+No build step: the site is plain files. Node 20+ is only needed for tests.
+
+```
+npm ci
+npm run serve            # http://localhost:8000
+npm test                 # unit tests
+npm run bench            # full benchmark -> bench/RESULTS.md
+npm run bench:check      # fails if accuracy gets worse (used by CI)
+npm run e2e              # browser tests (npx playwright install chromium first)
+```
 
 ## Releasing a change
 
-Run `python3 bump-version.py` before each commit. It stamps a new version on `version.json` and on every file the page loads, so phones and the GitHub Pages cache pick up the new files, and anyone with the old page open sees "A new version of the app is available".
+1. `npm run version:bump` – stamps a new version so phones and the GitHub Pages cache load the new files; anyone with the old page open sees "A new version of the app is available".
+2. Commit and push to `main`. GitHub Pages publishes in 1–2 minutes; the Checks workflow runs the tests.
+
+## Put it online
+
+Settings → Pages → Deploy from a branch → `main`, `/ (root)`. Free on public repositories.
+
+Angles are 2D estimates from a single camera. Ranges are typical values for recreational runners, not medical limits.
