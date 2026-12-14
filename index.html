@@ -270,6 +270,11 @@ td button{min-height:36px;padding:0 10px}
 .mk p{margin:6px 0}.mk b{font-weight:600}
 @media(max-width:700px){.mk{grid-template-columns:minmax(0,1fr)}}
 .none{padding:16px;border-radius:12px;background:var(--card)}
+.good{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:10px}
+.good li{background:var(--card);border-radius:12px;padding:12px 14px 12px 44px;position:relative}
+.good li::before{content:"✓";position:absolute;left:14px;top:11px;width:22px;height:22px;border-radius:50%;background:#1f8a4c;color:#fff;font-weight:700;font-size:14px;display:grid;place-items:center}
+.good b{display:block}.good span{color:var(--mute);font-size:15px}
+#score{font:700 22px/1 "Barlow Condensed",sans-serif;background:var(--ink);color:var(--bg);padding:6px 12px;border-radius:8px;display:inline-block;margin:0 0 14px}
 .export{margin:28px 0 8px;padding:20px;border-radius:16px;background:#15171a;color:#fff;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px 20px;align-items:center}
 .export h3{font-size:28px}.export p{margin:4px 0 0;color:#c9cdd3}
 .export .btns{display:flex;gap:10px;flex-wrap:wrap}
@@ -287,13 +292,18 @@ td button{min-height:36px;padding:0 10px}
 <section id="report" class="wrap" aria-label="Report">
   <h2 id="headline"></h2>
   <p id="sub"></p>
+  <span id="score"></span>
   <div id="warn" hidden></div>
+  <div id="goodWrap">
+    <h2 class="sec" id="goodHead">What the runner is doing well</h2>
+    <ul class="good" id="good"></ul>
+  </div>
   <div id="mkWrap">
-    <h2 class="sec" id="mkHead">Mistakes found</h2>
+    <h2 class="sec" id="mkHead">Areas of improvement</h2>
     <div id="mistakes"></div>
   </div>
   <div class="export" id="exportBar">
-    <div><h3>Share with the runner</h3><p>An annotated video that pauses on every mistake, and a PDF report with pictures, fixes and drills.</p></div>
+    <div><h3>Share with the runner</h3><p>An annotated video that pauses on every mistake, and a PDF report with strengths, areas of improvement, fixes, drills and a 4-week plan.</p></div>
     <div class="btns"><button id="dlVideo" class="primary">Make video with mistakes</button><button id="dlPdf">Make PDF report</button></div>
     <p id="exStatus" aria-live="polite"></p>
     <div id="readyFiles"></div>
@@ -321,7 +331,7 @@ const MAXF = 600;
 const fmt = (v, d = 0) => (Number.isFinite(v) ? v.toFixed(d) : '–');
 
 try { const n = localStorage.getItem('gait.name'); if (n) $('rname').value = n; } catch (e) {}
-$('rname').oninput = () => { try { localStorage.setItem('gait.name', $('rname').value); } catch (e) {} };
+$('rname').oninput = () => { try { localStorage.setItem('gait.name', $('rname').value); } catch (e) {} if (S.A && S.A.ok) $('goodHead').textContent = `What ${runnerName() || 'the runner'} is doing well`; };
 try { const h = +localStorage.getItem('gait.height'); if (h) { S.height = h; $('height').value = h; } } catch (e) {}
 
 // ---------- engine ----------
@@ -654,17 +664,45 @@ function buildMistakes(A) {
   L.forEach((o, i) => { o.n = i + 1; o.saw = o.metrics.map((m) => `${m.label} ${vfmt(m)} (${rangeText(m).toLowerCase()})`).join('; '); });
   return L;
 }
+const GOOD = {
+  cadence: 'Quick, efficient step rate.',
+  contact: 'Quick, springy contact with the ground.',
+  kneeStrike: 'Lands with a soft knee, which absorbs the impact well.',
+  kneeMax: 'The knee holds steady while the foot is loaded.',
+  shin: 'Shin is close to vertical at landing, so the foot lands under the knee.',
+  ahead: 'Foot lands close under the body, with little braking.',
+  hipExt: 'Good push-off: the thigh reaches well behind the body.',
+  lean: 'Good posture with a slight forward lean.',
+  osc: 'Little wasted bounce, so energy goes forward.',
+  pelvic: 'Hips stay level on each step.',
+  kneeIn: 'Knees track straight over the feet.',
+  width: 'Feet land on their own side, with no crossover.',
+  asym: 'Left and right sides are well balanced.',
+};
+function buildStrengths(A) {
+  return A.metrics.filter((m) => m.status === 'ok' && GOOD[m.key]).map((m) => ({ label: m.label, val: vfmt(m), line: GOOD[m.key] }));
+}
+function formScore(A) {
+  const r = A.metrics.filter((m) => m.status === 'ok' || m.status === 'watch');
+  return r.length ? Math.round((r.filter((m) => m.status === 'ok').length / r.length) * 100) : null;
+}
 function renderMistakes() {
   const ok = S.A && S.A.ok, L = S.mistakes || [];
-  $('mkWrap').hidden = !ok; $('exportBar').hidden = !ok;
+  $('mkWrap').hidden = !ok; $('exportBar').hidden = !ok; $('goodWrap').hidden = !ok; $('score').hidden = !ok;
   if (!ok) return;
-  $('mkHead').textContent = L.length ? `${L.length} mistake${L.length > 1 ? 's' : ''} found` : 'Mistakes found';
+  S.good = buildStrengths(S.A);
+  const sc = formScore(S.A);
+  $('score').textContent = sc == null ? '' : `Form score ${sc}/100`;
+  $('goodHead').textContent = `What ${runnerName() || 'the runner'} is doing well`;
+  $('good').innerHTML = S.good.length ? S.good.map((g) => `<li><b>${esc(g.label)} · ${esc(g.val)}</b><span>${esc(g.line)}</span></li>`).join('')
+    : '<li><b>Keep going</b><span>Nothing is in the typical range yet. Start with the top priority below.</span></li>';
+  $('mkHead').textContent = L.length ? `Areas of improvement (${L.length})` : 'Areas of improvement';
   $('mistakes').innerHTML = L.length ? L.map((m) => `<div class="mk"><img id="mkimg${m.n}" alt="Frame showing ${esc(m.t.toLowerCase())}"><div>
-    <span class="n">Mistake ${m.n}</span><h3>${esc(m.t)}</h3>
+    <span class="n">Priority ${m.n}</span><h3>${esc(m.t)}</h3>
     <p><b>What we saw:</b> ${esc(m.saw)}</p><p><b>Why it matters:</b> ${esc(m.why)}</p>
     <p><b>How to fix:</b> ${esc(m.fix)}</p><p><b>Drill:</b> ${esc(m.drill)}</p>
     <button data-f="${m.frame}">Show in video</button></div></div>`).join('')
-    : '<div class="none">No major mistakes found. Every measurement is within the typical range.</div>';
+    : '<div class="none">No major areas to improve. Every measurement is within the typical range.</div>';
   thumbPromise = makeThumbs();
 }
 $('mistakes').addEventListener('click', (e) => { const b = e.target.closest('button[data-f]'); if (b) { stopPlay(); show(+b.dataset.f); $('cv').scrollIntoView({ block: 'center', behavior: 'smooth' }); } });
@@ -850,6 +888,12 @@ $('dlVideo').onclick = async () => {
       }
       if (i % 5 === 0) exStatus(`Making video… ${Math.round(((i + 1) / N) * 100)}%`);
     }
+    const G = S.good || [];
+    if (G.length) {
+      const gl = [['Doing well', 0.1, '#ffffff', 700, '"Barlow Condensed"']];
+      G.slice(0, 6).forEach((g) => gl.push([`✓ ${g.label}: ${g.line}`, G.length > 4 ? 0.04 : 0.048, '#bfe8cf', 500]));
+      card(c2, oc.width, oc.height, gl); await enc.add(120);
+    }
     const end = [['What to work on', 0.1, '#ffffff', 700, '"Barlow Condensed"']];
     if (L.length) L.forEach((m) => end.push([`${m.n}. ${m.t}: ${m.fix}`, L.length > 3 ? 0.04 : 0.048, '#e4e6ea', 500]));
     else end.push(['No major mistakes found. Every measurement is within the typical range.', 0.05, '#e4e6ea', 500]);
@@ -870,7 +914,7 @@ $('dlPdf').onclick = async () => {
   lockButtons(true); exStatus('Making PDF…');
   try {
     await loadScript('./jspdf.umd.min.js');
-    await thumbPromise;
+    await thumbPromise.catch(() => {});
     const { jsPDF } = window.jspdf, doc = new jsPDF({ unit: 'mm', format: 'a4' });
     const A = S.A, L = S.mistakes, PW = 210, PH = 297, m = 14, OR = [217, 72, 31];
     const t = (s) => String(s).replace(/[^\x20-\x7E -ÿ–—‘’“”•]/g, '');
@@ -884,34 +928,61 @@ $('dlPdf').onclick = async () => {
     doc.text(t(`${S.view === 'side' ? 'Side view' : 'View from behind'} · ${A.nSteps} landings analysed${S.height ? ` · height ${S.height} cm` : ''}`), m, y);
     y += 6;
     const cad = A.metrics.find((x) => x.key === 'cadence'), ct = A.metrics.find((x) => x.key === 'contact');
-    const boxes = [[cad ? fmt(cad.value) : '–', 'steps per minute'], [ct ? fmt(ct.value) + ' ms' : '–', 'ground contact'], [String(L.length), L.length === 1 ? 'mistake found' : 'mistakes found']];
+    const sc = formScore(A), G = S.good || buildStrengths(A);
+    const boxes = [[sc == null ? '–' : `${sc}/100`, 'form score'], [cad ? fmt(cad.value) : '–', 'steps per minute'], [ct ? fmt(ct.value) + ' ms' : '–', 'ground contact']];
     const bw = (PW - 2 * m - 8) / 3;
     boxes.forEach(([v, l], k) => {
       const x = m + k * (bw + 4); doc.setFillColor(244, 245, 246); doc.roundedRect(x, y, bw, 20, 2, 2, 'F');
-      doc.setTextColor(...(k === 2 && L.length ? OR : [20, 20, 20])); doc.setFont('helvetica', 'bold'); doc.setFontSize(17); doc.text(v, x + 4, y + 10);
+      doc.setTextColor(...(k === 0 ? OR : [20, 20, 20])); doc.setFont('helvetica', 'bold'); doc.setFontSize(17); doc.text(v, x + 4, y + 10);
       doc.setTextColor(95); doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.text(l, x + 4, y + 16);
     });
     y += 30;
     const heading = (s) => { if (y > PH - 40) { doc.addPage(); y = 20; } doc.setTextColor(20); doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.text(s, m, y); y += 4; doc.setDrawColor(...OR); doc.setLineWidth(0.6); doc.line(m, y, m + 20, y); y += 7; };
-    heading(L.length ? `Mistakes found (${L.length})` : 'Mistakes found');
-    if (!L.length) { doc.setFont('helvetica', 'normal'); doc.setFontSize(11); doc.setTextColor(40); doc.text('No major mistakes found. Every measurement is within the typical range.', m, y); y += 10; }
+    const who = runnerName() || 'The runner';
+    const para = (txt, size = 10.5, col = [40, 40, 40], bold = false) => {
+      doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(size); doc.setTextColor(...col);
+      const ls = doc.splitTextToSize(t(txt), PW - 2 * m); if (y + ls.length * size * 0.42 > PH - 16) { doc.addPage(); y = 20; }
+      doc.text(ls, m, y); y += ls.length * size * 0.42 + 2.5;
+    };
+    heading('Summary');
+    const nOk = G.length, nTot = nOk + L.length;
+    para(`${who} is within the typical range on ${nOk} of ${nTot} measurements.` + (L.length ? ` The main area to work on is ${L[0].t.toLowerCase()}${L[1] ? `, followed by ${L[1].t.toLowerCase()}` : ''}.` : ' No major areas to improve were found, so the focus is on keeping this form as pace and distance go up.'));
+    y += 4;
+    heading('What you are doing well');
+    if (!G.length) para('Nothing is in the typical range yet. Start with priority 1 below; small changes add up quickly.');
+    for (const g of G) {
+      const ls = doc.splitTextToSize(t(g.line), PW - 2 * m - 8);
+      if (y + 6 + ls.length * 4.2 > PH - 16) { doc.addPage(); y = 20; }
+      doc.setFillColor(31, 138, 76); doc.circle(m + 2, y - 1.2, 1.6, 'F');
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setTextColor(20); doc.text(t(`${g.label} · ${g.val}`), m + 7, y);
+      y += 4.6; doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setTextColor(70); doc.text(ls, m + 7, y); y += ls.length * 4.0 + 3;
+    }
+    y += 4;
+    heading(L.length ? `Areas of improvement (${L.length})` : 'Areas of improvement');
+    if (!L.length) para('No major areas to improve. Every measurement is within the typical range.');
     const tx = m + 68, tw2 = PW - m - tx;
     for (const mk of L) {
       let iw = 64, ih = mk.img ? (iw * mk.ih) / mk.iw : 36; if (ih > 70) { ih = 70; iw = (70 * mk.iw) / mk.ih; }
-      const parts = [['bold', 12.5, [20, 20, 20], `${mk.n}. ${mk.t}`], ['normal', 9.5, [60, 60, 60], 'What we saw: ' + mk.saw], ['normal', 9.5, [60, 60, 60], 'Why it matters: ' + mk.why], ['bold', 9.5, OR, 'How to fix: ' + mk.fix], ['normal', 9.5, [60, 60, 60], 'Drill: ' + mk.drill]];
+      const parts = [['bold', 12.5, [20, 20, 20], `Priority ${mk.n}: ${mk.t}`], ['normal', 9.5, [60, 60, 60], 'What we saw: ' + mk.saw], ['normal', 9.5, [60, 60, 60], 'Why it matters: ' + mk.why], ['bold', 9.5, OR, 'How to fix: ' + mk.fix], ['normal', 9.5, [60, 60, 60], 'Drill: ' + mk.drill]];
       const laid = parts.map(([w, sz, col, s]) => { doc.setFont('helvetica', w); doc.setFontSize(sz); return [w, sz, col, doc.splitTextToSize(t(s), tw2)]; });
       const th2 = laid.reduce((a, [, sz, , ls]) => a + ls.length * sz * 0.42 + 2, 0);
       const bh = Math.max(ih, th2) + 8;
       if (y + bh > PH - 16) { doc.addPage(); y = 20; }
-      if (mk.img) doc.addImage(mk.img, 'JPEG', m, y, iw, ih);
+      if (mk.img) { try { doc.addImage(mk.img, 'JPEG', m, y, iw, ih); } catch (e) { console.warn(e); } }
       let yy = y + 4;
       for (const [w, sz, col, ls] of laid) { doc.setFont('helvetica', w); doc.setFontSize(sz); doc.setTextColor(...col); doc.text(ls, tx, yy); yy += ls.length * sz * 0.42 + 2; }
       y += bh; doc.setDrawColor(225); doc.setLineWidth(0.2); doc.line(m, y - 3, PW - m, y - 3); y += 3;
     }
+    y += 4; heading('Plan for the next 4 weeks');
+    if (L.length) {
+      L.slice(0, 3).forEach((mk, k) => para(`${k + 1}. ${mk.t}: ${mk.fix} Drill: ${mk.drill}`, 10, [40, 40, 40]));
+      para('Do the drills 2 to 3 times a week after an easy run or as part of the warm-up. Work on one cue at a time.', 10, [70, 70, 70]);
+    } else para('Keep the current form. Add strides and strength work twice a week to hold it as training load grows.', 10);
+    para('Re-film in 4 weeks with the same camera position and compare the reports.', 10, OR, true);
     y += 4; heading('All measurements');
     doc.setFontSize(9); doc.setTextColor(110); doc.setFont('helvetica', 'bold');
     const cols = [m, m + 72, m + 106, m + 152];
-    ['Measurement', 'Result', 'Typical', 'Status'].forEach((h, k) => doc.text(h, cols[k], y)); y += 5;
+    ['Measurement', 'Result', 'Typical', 'Status'].forEach((h, k) => doc.text(h, cols[k], y)); y += 7;
     for (const x of A.metrics) {
       if (y > PH - 20) { doc.addPage(); y = 20; }
       doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(30);
@@ -920,7 +991,11 @@ $('dlPdf').onclick = async () => {
       else { doc.setTextColor(95); doc.text(x.status === 'info' ? '' : 'In range', cols[3], y); }
       doc.setDrawColor(235); doc.line(m, y + 2.5, PW - m, y + 2.5); y += 7.5;
     }
-    y += 6; if (y > PH - 30) { doc.addPage(); y = 20; }
+    y += 6; if (y > PH - 70) { doc.addPage(); y = 20; }
+    heading('Coach notes');
+    doc.setDrawColor(200); doc.setLineWidth(0.2);
+    for (let k = 0; k < 5; k++) { doc.line(m, y + 3, PW - m, y + 3); y += 9; }
+    y += 4; if (y > PH - 24) { doc.addPage(); y = 20; }
     doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(120);
     doc.text(doc.splitTextToSize('Measured from a single phone video in 2D, so angles are estimates. Ranges are typical values for recreational runners, not medical limits. See a physiotherapist about any pain.', PW - 2 * m), m, y);
     const np = doc.getNumberOfPages();
