@@ -204,6 +204,14 @@ header p{margin:0;opacity:.92;font-size:15px}
 .ctrls input[type=range]{flex:1 1 200px;accent-color:var(--track);min-height:44px}
 .ctrls select{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 10px}
 #fInfo{font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums}
+#pickBar{margin-top:10px}
+.pickMsg{margin:0 0 4px;padding:12px 14px;border-radius:10px;background:var(--card);border-left:4px solid var(--track)}
+#pickT{flex:1 1 220px;accent-color:var(--track);min-height:44px}
+.bs{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute)}.bs input{accent-color:var(--track);width:120px;min-height:44px}
+button.primary{background:var(--track);border-color:var(--track);color:#fff}
+button:disabled{opacity:.5;cursor:default}
+#cv.picking{cursor:crosshair}
+.retry{margin:10px 0 0}
 .readout{background:var(--card);border-radius:14px;padding:16px}
 .readout h3{font-size:24px;margin-bottom:8px}
 .readout dl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;margin:0}
@@ -217,6 +225,13 @@ header p{margin:0;opacity:.92;font-size:15px}
     <div>
       <div class="stage"><canvas id="cv" width="1280" height="720"></canvas>
         <div id="busy" hidden><span id="busyTxt">Analysing…</span><div class="bar"><i id="busyBar"></i></div></div></div>
+      <div id="pickBar" hidden>
+        <p class="pickMsg"><b>Tap the runner you want to analyse.</b> Drag the slider to a moment where they are clearly visible. The app follows only this person.</p>
+        <div class="ctrls"><input id="pickT" type="range" min="0" max="1000" value="0" aria-label="Choose a moment in the video">
+          <label class="bs">Box size <input id="boxSize" type="range" min="12" max="100" value="45"></label></div>
+        <div class="ctrls"><button id="startAn" class="primary" disabled>Analyse this runner</button><button id="startAll">Analyse whole frame</button></div>
+      </div>
+      <div id="viewCtrls">
       <div class="ctrls">
         <button id="prev" aria-label="Previous frame">◀</button>
         <button id="play" style="min-width:84px">Play</button>
@@ -226,6 +241,7 @@ header p{margin:0;opacity:.92;font-size:15px}
       </div>
       <div class="ctrls"><span id="fInfo"></span><span style="flex:1"></span>
         <button id="jumpPrev">◀ Previous landing</button><button id="jumpNext">Next landing ▶</button></div>
+      </div>
     </div>
     <aside class="readout">
       <h3>This frame</h3>
@@ -303,7 +319,7 @@ td button{min-height:36px;padding:0 10px}
     <div id="mistakes"></div>
   </div>
   <div class="export" id="exportBar">
-    <div><h3>Share with the runner</h3><p>An annotated video that pauses on every mistake, and a PDF report with strengths, areas of improvement, fixes, drills and a 4-week plan.</p></div>
+    <div><h3>Share with the runner</h3><p>1. Make the video and/or the PDF. 2. Tap <b>Share</b> and pick WhatsApp, Mail or Drive. The video pauses on every mistake; the PDF has strengths, areas of improvement, drills and a 4-week plan.</p></div>
     <div class="btns"><button id="dlVideo" class="primary">Make video with mistakes</button><button id="dlPdf">Make PDF report</button></div>
     <p id="exStatus" aria-live="polite"></p>
     <div id="readyFiles"></div>
@@ -346,7 +362,7 @@ async function loadEngine() {
   const buf = new Uint8Array(got); let o = 0; for (const c of chunks) { buf.set(c, o); o += c.length; }
   eng.textContent = 'Starting engine…';
   const fs = await FilesetResolver.forVisionTasks(new URL('./wasm', location.href).href.replace(/\/$/, ''));
-  const mk = (delegate) => PoseLandmarker.createFromOptions(fs, { baseOptions: { modelAssetBuffer: buf, delegate }, runningMode: 'VIDEO', numPoses: 1, minPoseDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+  const mk = (delegate) => PoseLandmarker.createFromOptions(fs, { baseOptions: { modelAssetBuffer: buf, delegate }, runningMode: 'VIDEO', numPoses: 2, minPoseDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
   try { landmarker = await mk('GPU'); } catch (e) { landmarker = await mk('CPU'); }
   eng.textContent = 'Ready';
   return landmarker;
@@ -392,13 +408,61 @@ async function start(file) {
   $('work').classList.add('on'); $('report').classList.remove('on');
   busy(true, 'Opening video…', 0);
   if (vid.src) URL.revokeObjectURL(vid.src);
-  vid.src = URL.createObjectURL(file); vx.src = vid.src; $('preview').hidden = true; $('exStatus').textContent = ''; $('readyFiles').innerHTML = '';
+  vid.src = URL.createObjectURL(file); vx.src = vid.src; $('preview').hidden = true; $('exStatus').textContent = ''; $('readyFiles').innerHTML = ''; S.files = {};
   await waitEv(vid, 'loadedmetadata', 10000);
   S.W = vid.videoWidth; S.H = vid.videoHeight;
   const sc = Math.min(1, 1280 / Math.max(S.W, S.H));
   cv.width = Math.round(S.W * sc); cv.height = Math.round(S.H * sc);
   await vid.play().catch(() => {}); vid.pause();
   S.fps = await estimateFps();
+  busy(false);
+  enterPick();
+}
+
+// ---------- pick the runner ----------
+S.target = null; S.tsBase = 0;
+function enterPick() {
+  stopPlay();
+  $('report').classList.remove('on');
+  $('viewCtrls').hidden = true; $('pickBar').hidden = false; cv.classList.add('picking');
+  $('rd').innerHTML = '<dt>Tap the runner in the video</dt><dd></dd>';
+  S.target = null; $('startAn').disabled = true;
+  $('pickT').value = Math.round(Math.min(0.3, 1) * 1000);
+  pickSeek();
+}
+const boxSide = () => (+$('boxSize').value / 100) * Math.min(S.W, S.H);
+let pickBusy = false, pickWant = false;
+async function pickSeek() {
+  pickWant = true; if (pickBusy) return; pickBusy = true;
+  while (pickWant) { pickWant = false; await seek((+$('pickT').value / 1000) * Math.max(0, vid.duration - 0.05)); drawPick(); }
+  pickBusy = false;
+}
+function drawPick() {
+  tw = cv.width; th = cv.height; ctx.drawImage(vid, 0, 0, tw, th);
+  if (!S.target) return;
+  const sc = tw / S.W, b = boxSide() * sc, x = S.target.x * sc, y = S.target.y * sc;
+  ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(0, 0, tw, th);
+  ctx.save(); ctx.beginPath(); ctx.rect(x - b / 2, y - b / 2, b, b); ctx.clip(); ctx.drawImage(vid, 0, 0, tw, th); ctx.restore();
+  ctx.strokeStyle = '#ffd400'; ctx.lineWidth = Math.max(3, tw / 300); ctx.strokeRect(x - b / 2, y - b / 2, b, b);
+  ctx.fillStyle = '#ffd400'; ctx.beginPath(); ctx.arc(x, y, Math.max(6, tw / 120), 0, 7); ctx.fill();
+}
+$('pickT').oninput = pickSeek;
+$('boxSize').oninput = drawPick;
+cv.addEventListener('click', (e) => {
+  if ($('pickBar').hidden) return;
+  const r = cv.getBoundingClientRect();
+  // the canvas keeps its aspect ratio inside its box (object-fit: contain)
+  const k = Math.min(r.width / cv.width, r.height / cv.height), ox = (r.width - cv.width * k) / 2, oy = (r.height - cv.height * k) / 2;
+  const cx = (e.clientX - r.left - ox) / k, cy = (e.clientY - r.top - oy) / k;
+  if (cx < 0 || cy < 0 || cx > cv.width || cy > cv.height) return;
+  S.target = { x: (cx / cv.width) * S.W, y: (cy / cv.height) * S.H, t: vid.currentTime };
+  $('startAn').disabled = false; drawPick();
+});
+$('startAn').onclick = () => analyseRun(true);
+$('startAll').onclick = () => { S.target = null; analyseRun(false); };
+
+async function analyseRun(useTarget) {
+  $('pickBar').hidden = true; $('viewCtrls').hidden = false; cv.classList.remove('picking');
   const dur = vid.duration;
   let step = S.fps >= 55 ? 1 / 240 : 1 / S.fps;
   step = Math.max(step, dur / MAXF);
@@ -406,24 +470,71 @@ async function start(file) {
   try { await enginePromise; } catch (e) { busy(true, 'The pose model could not load on this browser. Try Chrome or Safari, updated.', 0); return; }
   S.frames = []; S.times = [];
   const N = Math.max(1, Math.floor(dur / step));
-  let last = -1;
+  // timestamps must keep rising for the whole session, across videos
+  const tsBase = S.tsBase; let last = tsBase - 1;
+  // follow the chosen runner: analyse a square crop that moves with them
+  const CS = 512, crop = document.createElement('canvas'); crop.width = crop.height = CS; const cc = crop.getContext('2d');
+  const tgt = useTarget && S.target ? S.target : null;
+  const box = tgt ? { cx: tgt.x, cy: tgt.y, s: boxSide() } : null;
+  // tracking starts from the tapped moment: go forward from there, then backward
+  const order = [];
+  const i0 = tgt ? Math.max(0, Math.min(N - 1, Math.floor(tgt.t / step))) : 0;
+  for (let i = 0; i < N; i++) order.push(i);
+  const res = new Array(N).fill(null);
+  const runPass = async (idxs, label0, startBox, startPrev) => {
+    let bx = startBox ? { ...startBox } : null, prev = startPrev, misses = 0;
+    for (const i of idxs) {
+      const t = Math.min(dur - 0.001, i * step + step / 2);
+      await seek(t);
+      let ts = tsBase + Math.round(t * 1000) + (label0 ? 600000 : 0); if (ts <= last) ts = last + 1; last = ts;
+      let src = vid, sx = 0, sy = 0, sd = 0;
+      if (bx) {
+        sd = Math.min(bx.s, S.W, S.H); sx = Math.max(0, Math.min(S.W - sd, bx.cx - sd / 2)); sy = Math.max(0, Math.min(S.H - sd, bx.cy - sd / 2));
+        cc.fillStyle = '#000'; cc.fillRect(0, 0, CS, CS); cc.drawImage(vid, sx, sy, sd, sd, 0, 0, CS, CS); src = crop;
+      }
+      let p = null;
+      try {
+        const r = landmarker.detectForVideo(src, ts);
+        let best = null, bd = Infinity;
+        for (const L of r.landmarks || []) {
+          const q = L.map((o) => (bx ? { x: (sx + o.x * sd) / S.W, y: (sy + o.y * sd) / S.H, v: o.visibility ?? 1 } : { x: o.x, y: o.y, v: o.visibility ?? 1 }));
+          const hx = ((q[23].x + q[24].x) / 2) * S.W, hy = ((q[23].y + q[24].y) / 2) * S.H;
+          const d = prev ? Math.hypot(hx - prev[0], hy - prev[1]) : -L.reduce((a, o) => a + (o.visibility ?? 0), 0);
+          if (d < bd) { bd = d; best = { q, hx, hy }; }
+        }
+        if (best) {
+          p = new Float32Array(99); best.q.forEach((o, k) => { p[k * 3] = o.x; p[k * 3 + 1] = o.y; p[k * 3 + 2] = o.v; });
+          prev = [best.hx, best.hy]; misses = 0;
+          if (bx) {
+            const ys = best.q.map((o) => o.y * S.H), top = Math.min(...ys), bot = Math.max(...ys);
+            bx.s = Math.max(160, Math.min(Math.min(S.W, S.H), (bot - top) * 1.7));
+            bx.cx = 0.3 * bx.cx + 0.7 * best.hx; bx.cy = 0.3 * bx.cy + 0.7 * ((top + bot) / 2);
+          }
+        } else if (bx && ++misses > 3) bx.s = Math.min(Math.min(S.W, S.H), bx.s * 1.15);
+      } catch (e) { console.error(e); }
+      res[i] = p;
+      done++;
+      if (done % 4 === 0 || done === N) {
+        tw = cv.width; th = cv.height;
+        ctx.drawImage(vid, 0, 0, cv.width, cv.height);
+        if (p) drawSkeleton(rawToPx(p), null, -1);
+        if (bx) { const k = cv.width / S.W; ctx.strokeStyle = 'rgba(255,212,0,.8)'; ctx.lineWidth = 2; ctx.strokeRect(sx * k, sy * k, sd * k, sd * k); }
+        busy(true, `Analysing frame ${done} of ${N}`, done / N);
+        await new Promise((r) => setTimeout(r, 0));
+      }
+    }
+    return prev;
+  };
+  let done = 0;
+  const fwd = order.slice(i0), back = order.slice(0, i0).reverse();
+  await runPass(fwd, false, box, tgt ? [tgt.x, tgt.y] : null);
+  if (back.length) await runPass(back, true, box, tgt ? [tgt.x, tgt.y] : null);
+  S.tsBase = last + 1000000;
   for (let i = 0; i < N; i++) {
     const t = Math.min(dur - 0.001, i * step + step / 2);
-    await seek(t);
-    let ts = Math.round(t * 1000); if (ts <= last) ts = last + 1; last = ts;
-    let p = null;
-    try {
-      const r = landmarker.detectForVideo(vid, ts);
-      const L = r.landmarks && r.landmarks[0];
-      if (L) { p = new Float32Array(99); L.forEach((q, k) => { p[k * 3] = q.x; p[k * 3 + 1] = q.y; p[k * 3 + 2] = q.visibility ?? 1; }); }
-    } catch (e) { console.error(e); }
+    const p = res[i];
     S.frames.push({ t, p }); S.times.push(t);
-    if (i % 4 === 0 || i === N - 1) {
-      tw = cv.width; th = cv.height;
-      ctx.drawImage(vid, 0, 0, cv.width, cv.height);
-      if (p) drawSkeleton(rawToPx(p), null, -1);
-      busy(true, `Analysing frame ${i + 1} of ${N}`, (i + 1) / N);
-      await new Promise((r) => setTimeout(r, 0));
+    if (false) {
     }
   }
   busy(false);
@@ -469,7 +580,13 @@ function rangeText(m) {
 function renderReport() {
   const A = S.A;
   $('report').classList.add('on');
-  if (!A.ok) { $('headline').textContent = 'No runner found'; $('sub').textContent = A.error; $('cards').innerHTML = ''; $('steps').innerHTML = ''; $('warn').hidden = true; return; }
+  if (!A.ok) {
+    $('headline').textContent = 'No runner found'; $('sub').textContent = A.error + ' Tap the runner and try again.';
+    $('cards').innerHTML = ''; $('steps').innerHTML = ''; $('warn').hidden = false;
+    $('warn').innerHTML = '<button id="retryPick" class="primary">Tap the runner and try again</button>';
+    $('retryPick').onclick = () => { enterPick(); $('cv').scrollIntoView({ block: 'center', behavior: 'smooth' }); };
+    return;
+  }
   const cad = A.metrics.find((m) => m.key === 'cadence'), ct = A.metrics.find((m) => m.key === 'contact');
   const watch = A.metrics.filter((m) => m.status === 'watch');
   $('headline').textContent = cad ? `${fmt(cad.value)} steps/min${ct ? ` · ${fmt(ct.value)} ms on the ground` : ''}` : 'Running form report';
@@ -780,7 +897,7 @@ function offerFile(filename, blob, label) {
   row.appendChild(name);
   let canShare = false; try { canShare = !!(navigator.canShare && navigator.canShare({ files: [file] })); } catch (e) {}
   if (canShare) {
-    const sh = document.createElement('button'); sh.className = 'primary'; sh.textContent = 'Share';
+    const sh = document.createElement('button'); sh.className = 'primary'; sh.textContent = 'Share (WhatsApp, Mail…)';
     sh.onclick = async () => {
       try { await navigator.share({ files: [file], title: label, text: `${BRAND} – ${label.toLowerCase()}${runnerName() ? ' for ' + runnerName() : ''}` }); exStatus(''); }
       catch (e) { if (e.name !== 'AbortError') exStatus('Sharing did not work here. Use Download, then share the file from your phone.'); }
@@ -791,7 +908,17 @@ function offerFile(filename, blob, label) {
   row.appendChild(a);
   const old = $('readyFiles').querySelector(`[data-kind="${label}"]`); if (old) old.remove();
   row.dataset.kind = label; $('readyFiles').prepend(row);
-  exStatus(canShare ? `${label} ready. Tap Share to send it to the runner on WhatsApp, or Download to keep it.` : `${label} ready. Tap Download, then share it with the runner.`);
+  S.files = S.files || {}; S.files[label] = file;
+  const both = [S.files['Video'], S.files['PDF report']].filter(Boolean);
+  const oldBoth = $('readyFiles').querySelector('.both'); if (oldBoth) oldBoth.remove();
+  let canBoth = false; try { canBoth = both.length === 2 && !!(navigator.canShare && navigator.canShare({ files: both })); } catch (e) {}
+  if (canBoth) {
+    const b = document.createElement('button'); b.className = 'primary both'; b.textContent = 'Share video + PDF together';
+    b.onclick = async () => { try { await navigator.share({ files: both, title: `${BRAND} running analysis`, text: `${BRAND} running analysis${runnerName() ? ' for ' + runnerName() : ''}` }); } catch (e) { if (e.name !== 'AbortError') exStatus('Sharing did not work here. Share the files one by one, or use Download.'); } };
+    $('readyFiles').appendChild(b);
+  }
+  exStatus(canShare ? `${label} ready. Tap Share and pick WhatsApp (or Mail, Drive, Messages) and the runner.`
+    : `${label} ready. This browser cannot open the share menu, so tap Download, then attach the file in WhatsApp (web or desktop) or Gmail. On a phone, Share goes straight to WhatsApp.`);
 }
 function loadScript(src) { return new Promise((res, rej) => { if (document.querySelector(`script[src="${src}"]`)) return res(); const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('load ' + src)); document.head.appendChild(s); }); }
 let exportLock = Promise.resolve();

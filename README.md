@@ -2,11 +2,12 @@
 
 A website that analyses a slow-motion running video right in the phone's browser (iPhone and Android). No app install, no server, no account.
 
+- Tap the runner you want: the app follows only that person, even in a group session
 - Detects the runner's skeleton on every frame (MediaPipe Pose Landmarker)
 - Side view: cadence, ground contact time, knee bend at landing, overstriding, hip push-off, trunk lean, vertical bounce
 - View from behind: hip drop, knee moving inward, feet crossing the midline, left/right balance
 - Lists the mistakes with why they matter, how to fix them and a drill
-- Makes an annotated MP4 that pauses on every mistake, and a PDF report, to share with the runner (Share button on phones, or Download)
+- Makes an annotated MP4 that pauses on every mistake, and a PDF report with strengths, areas of improvement and a 4-week plan; Share sends them to WhatsApp, Mail or Drive on phones (Download on computers)
 
 Videos never leave the device: everything runs in the browser.
 
