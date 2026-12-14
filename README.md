@@ -1,0 +1,40 @@
+# Astro Sports and Fitness – Running form analysis
+
+A website that analyses a slow-motion running video right in the phone's browser (iPhone and Android). No app install, no server, no account.
+
+- Detects the runner's skeleton on every frame (MediaPipe Pose Landmarker)
+- Side view: cadence, ground contact time, knee bend at landing, overstriding, hip push-off, trunk lean, vertical bounce
+- View from behind: hip drop, knee moving inward, feet crossing the midline, left/right balance
+- Lists the mistakes with why they matter, how to fix them and a drill
+- Makes an annotated MP4 that pauses on every mistake, and a PDF report, to share with the runner (Share button on phones, or Download)
+
+Videos never leave the device: everything runs in the browser.
+
+## Put it online (free, GitHub Pages)
+
+1. Make the repo **public** (free GitHub Pages needs a public repo).
+2. Settings → Pages → Build and deployment → Source: **Deploy from a branch** → Branch: **main**, folder **/ (root)** → Save.
+3. After a minute the site is live at `https://<your-username>.github.io/<repo-name>/`. Share that link with coaches and runners.
+
+Any other static host works too (Netlify, Cloudflare Pages, Vercel): upload the folder as it is. The site must be served over HTTPS.
+
+## Run it locally
+
+```
+python3 -m http.server 8000
+```
+
+Then open http://localhost:8000.
+
+## Files
+
+| File | What it is |
+| --- | --- |
+| `index.html` | The app: landing page and guide, viewer, report, video and PDF export |
+| `analysis.js` | Gait maths: angles, foot contacts, cadence, metrics |
+| `vision_bundle.mjs`, `wasm/` | MediaPipe Tasks Vision runtime (Apache 2.0) |
+| `pose_landmarker_full.task` | MediaPipe Pose Landmarker (full) model (Apache 2.0) |
+| `jspdf.umd.min.js` | jsPDF (MIT) for the PDF report |
+| `mp4-muxer.js` | mp4-muxer (MIT) for the MP4 export |
+
+Angles are 2D estimates from a single camera. Ranges are typical values for recreational runners, not medical limits.
