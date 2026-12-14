@@ -39,6 +39,9 @@ header p{margin:0;opacity:.92;font-size:15px}
   <div><h1>Astro Sports and Fitness</h1><p>Running form analysis: skeleton, joint angles and mistakes from a slow-motion clip</p></div>
   <span id="engine">Loading pose model…</span>
 </div></header>
+<div id="update" hidden><div class="wrap"><span>A new version of the app is available.</span><button id="updBtn">Update now</button></div></div>
+<style>#update{background:#15171a;color:#fff}#update .wrap{display:flex;gap:12px;align-items:center;justify-content:space-between;padding-block:8px;flex-wrap:wrap}#update button{background:#d9481f;border-color:#d9481f;color:#fff}
+#ver{font-size:12px;color:var(--mute);text-align:center;padding:24px 0 32px}</style>
 
 <style>
 .settings{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end;padding-block:16px;border-bottom:1px solid var(--line)}
@@ -332,13 +335,29 @@ td button{min-height:36px;padding:0 10px}
   <p class="note" style="margin-top:20px">A single phone camera sees in 2D, so angles are estimates, best from a true side-on view with a still camera. Ranges are typical values for recreational runners, not medical limits. Use this as a coaching aid and talk to a physio about any pain.</p>
 </section>
 
+<p id="ver"></p>
 <video id="vid" playsinline muted preload="auto" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none"></video>
 <video id="vx" playsinline muted preload="auto" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none"></video>
 
 <script type="module">
-import { smoothFrames, analyze, frameReadout, LEGS, kneeFlex, trunkLean, thighAngle, kneeInward, pelvisTilt } from './analysis.js';
+import { smoothFrames, analyze, frameReadout, LEGS, kneeFlex, trunkLean, thighAngle, kneeInward, pelvisTilt } from './analysis.js?v=20261214.2159';
 {
 const $ = (id) => document.getElementById(id);
+// ---------- version check: GitHub Pages and browsers cache files for a while ----------
+const APP_VERSION = '20261214.2159';
+$('ver').textContent = `Astro Sports and Fitness · version ${APP_VERSION}`;
+async function checkUpdate() {
+  try {
+    const r = await fetch('./version.json?t=' + Date.now(), { cache: 'no-store' });
+    const { version } = await r.json();
+    if (version && version !== APP_VERSION) {
+      $('update').hidden = false;
+      $('updBtn').onclick = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(version)); };
+    }
+  } catch (e) {}
+}
+checkUpdate();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
 const vid = $('vid'), vx = $('vx'), cv = $('cv');
 let ctx = cv.getContext('2d'), tw = 1280, th = 720;
 const S = { view: 'side', height: null, slow: 'auto', frames: [], pts: [], times: [], A: null, cur: 0, W: 0, H: 0, fps: 30, busy: false, playing: false };
@@ -353,7 +372,7 @@ try { const h = +localStorage.getItem('gait.height'); if (h) { S.height = h; $('
 // ---------- engine ----------
 async function loadEngine() {
   const eng = $('engine');
-  const { FilesetResolver, PoseLandmarker } = await import('./vision_bundle.mjs');
+  const { FilesetResolver, PoseLandmarker } = await import('./vision_bundle.mjs?v=20261214.2159');
   const r = await fetch('./pose_landmarker_full.task');
   if (!r.ok) throw new Error('model ' + r.status);
   const total = +r.headers.get('content-length') || 9398198;
@@ -930,7 +949,7 @@ async function makeEncoder(canvas) {
   const w = canvas.width, h = canvas.height;
   if ('VideoEncoder' in window && 'VideoFrame' in window) {
     try {
-      await loadScript('./mp4-muxer.js');
+      await loadScript('./mp4-muxer.js?v=20261214.2159');
       for (const codec of ['avc1.640028', 'avc1.4d0028', 'avc1.42001f']) {
         const cfg = { codec, width: w, height: h, bitrate: 6000000, framerate: 30, avc: { format: 'avc' } };
         let sup = null; try { sup = await VideoEncoder.isConfigSupported(cfg); } catch (e) {}
@@ -1040,7 +1059,7 @@ $('dlPdf').onclick = async () => {
   if (!S.A || !S.A.ok) return;
   lockButtons(true); exStatus('Making PDF…');
   try {
-    await loadScript('./jspdf.umd.min.js');
+    await loadScript('./jspdf.umd.min.js?v=20261214.2159');
     await thumbPromise.catch(() => {});
     const { jsPDF } = window.jspdf, doc = new jsPDF({ unit: 'mm', format: 'a4' });
     const A = S.A, L = S.mistakes, PW = 210, PH = 297, m = 14, OR = [217, 72, 31];

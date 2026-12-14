@@ -39,3 +39,7 @@ Then open http://localhost:8000.
 | `mp4-muxer.js` | mp4-muxer (MIT) for the MP4 export |
 
 Angles are 2D estimates from a single camera. Ranges are typical values for recreational runners, not medical limits.
+
+## Releasing a change
+
+Run `python3 bump-version.py` before each commit. It stamps a new version on `version.json` and on every file the page loads, so phones and the GitHub Pages cache pick up the new files, and anyone with the old page open sees "A new version of the app is available".
