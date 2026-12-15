@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
-<link rel="stylesheet" href="./css/app.css?v=20261215.1110">
+<link rel="stylesheet" href="./css/app.css?v=20261215.1128">
 </head>
 <body>
 
@@ -31,6 +31,7 @@
 <section id="settings" class="wrap settings" aria-label="Settings">
   <div id="viewBox" style="display:grid;gap:4px"><span style="font-size:14px;color:var(--mute)">Camera view</span>
     <div class="seg" role="group" aria-label="Camera view"><button id="vSide" aria-pressed="true">Side</button><button id="vBack" aria-pressed="false">From behind</button></div></div>
+  <label id="exBox" hidden>Exercise<select id="exercise"></select></label>
   <label id="camBox" hidden>Camera<select id="camera"><option value="still">Still (tripod)</option><option value="moving">Followed the athlete</option></select></label>
   <label>Athlete name<input id="rname" type="text" autocomplete="off" placeholder="e.g. Arun" style="width:160px"></label>
   <label>Athlete height (cm)<input id="height" type="number" inputmode="numeric" min="100" max="230" placeholder="e.g. 172"></label>
@@ -198,6 +199,6 @@
 <video id="vid" playsinline muted preload="auto" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none"></video>
 <video id="vx" playsinline muted preload="auto" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none"></video>
 
-<script type="module" src="./js/app.js?v=20261215.1110"></script>
+<script type="module" src="./js/app.js?v=20261215.1128"></script>
 </body>
 </html>

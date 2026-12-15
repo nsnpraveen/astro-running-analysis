@@ -56,7 +56,8 @@ test('whole frame analysis works without tapping', async ({ page }) => {
 
 test('home page lists all ten events', async ({ page }) => {
   await page.goto('/index.html');
-  await expect(page.locator('.tile')).toHaveCount(10);
+  await expect(page.locator('.tile')).toHaveCount(19);
+  await expect(page.locator('.groupH')).toHaveCount(5);
   await page.locator('.tile', { hasText: 'Shot put' }).click();
   await expect(page.locator('#evTitle')).toHaveText('Shot put');
   await expect(page.locator('#gCamera li').first()).toBeVisible();
@@ -64,7 +65,7 @@ test('home page lists all ten events', async ({ page }) => {
   await expect(page.locator('#home')).toBeVisible();
 });
 
-for (const id of ['sprint-start', 'hurdles', 'long-jump', 'triple-jump', 'high-jump', 'pole-vault', 'shot-put', 'discus', 'javelin']) {
+for (const id of ['sprint-start', 'hurdles', 'long-jump', 'triple-jump', 'high-jump', 'pole-vault', 'shot-put', 'discus', 'javelin', '100m', 'steeple', 'hammer', 'explosive', 'weights']) {
   test(`${id}: analysis gives a report or a clear message`, async ({ page }) => {
     await page.goto(`/index.html#${id}`);
     await page.fill('#height', '172');
@@ -73,7 +74,7 @@ for (const id of ['sprint-start', 'hurdles', 'long-jump', 'triple-jump', 'high-j
     await expect(page.locator('#report')).toHaveClass(/on/, { timeout: 180000 });
     const head = await page.locator('#headline').textContent();
     expect(head.length).toBeGreaterThan(5);
-    if (/to work on|within typical/.test(head)) {
+    if (/to work on|within typical|steps\/min/.test(head)) {
       await expect(page.locator('#steps tbody tr').first()).toBeVisible();
       await page.click('#dlPdf');
       await expect(page.locator('.ready[data-kind="PDF report"]')).toBeVisible({ timeout: 60000 });

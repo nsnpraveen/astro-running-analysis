@@ -1,13 +1,13 @@
 // Astro Sports and Fitness – track and field technique analysis (UI, viewer, exports).
 // Pure maths: analysis.js (running) and field.js (other events); coaching text: coach.js and events.js.
-import { smoothFrames, analyze, frameReadout, LEGS, kneeFlex, trunkLean, thighAngle, kneeInward, pelvisTilt } from './analysis.js?v=20261215.1110';
-import { fmt, vfmt, rangeText, buildMistakes, buildStrengths, formScore, buildFieldMistakes, buildFieldStrengths } from './coach.js?v=20261215.1110';
-import { EVENTS, EVENT } from './events.js?v=20261215.1110';
-import { analyzeEvent } from './field.js?v=20261215.1110';
+import { smoothFrames, analyze, frameReadout, LEGS, kneeFlex, trunkLean, thighAngle, kneeInward, pelvisTilt } from './analysis.js?v=20261215.1128';
+import { fmt, vfmt, digitsFor, rangeText, buildMistakes, buildStrengths, formScore, buildFieldMistakes, buildFieldStrengths } from './coach.js?v=20261215.1128';
+import { EVENTS, EVENT, GROUPS } from './events.js?v=20261215.1128';
+import { analyzeEvent } from './field.js?v=20261215.1128';
 {
 const $ = (id) => document.getElementById(id);
 // ---------- version check: GitHub Pages and browsers cache files for a while ----------
-const APP_VERSION = '20261215.1110';
+const APP_VERSION = '20261215.1128';
 $('ver').textContent = `Astro Sports and Fitness · version ${APP_VERSION}`;
 async function checkUpdate() {
   try {
@@ -25,7 +25,9 @@ const vid = $('vid'), vx = $('vx'), cv = $('cv');
 let ctx = cv.getContext('2d'), tw = 1280, th = 720;
 const S = { event: 'running', camera: 'still', view: 'side', height: null, slow: 'auto', frames: [], pts: [], times: [], A: null, cur: 0, W: 0, H: 0, fps: 30, busy: false, playing: false };
 const EV = () => EVENT[S.event];
-const isRun = () => S.event === 'running';
+const isRun = () => EV().family === 'run' && S.event !== 'sprint-start';
+const exName = () => { const e = EV().exercises; return e ? (e.find((x) => x.id === S.exercise) || e[0]).name : ''; };
+const evTitle = () => EV().name + (EV().exercises ? ` – ${exName()}` : '');
 const noun = () => (isRun() ? 'runner' : 'athlete');
 const Noun = () => (isRun() ? 'Runner' : 'Athlete');
 let landmarker = null, enginePromise = null;
@@ -38,7 +40,7 @@ try { const h = +localStorage.getItem('gait.height'); if (h) { S.height = h; $('
 // ---------- engine ----------
 async function loadEngine() {
   const eng = $('engine');
-  const { FilesetResolver, PoseLandmarker } = await import('../vendor/mediapipe/vision_bundle.mjs?v=20261215.1110');
+  const { FilesetResolver, PoseLandmarker } = await import('../vendor/mediapipe/vision_bundle.mjs?v=20261215.1128');
   const r = await fetch('./models/pose_landmarker_full.task');
   if (!r.ok) throw new Error('model ' + r.status);
   const total = +r.headers.get('content-length') || 9398198;
@@ -61,6 +63,7 @@ $('vBack').onclick = () => setView('back');
 $('height').oninput = () => { const h = +$('height').value; S.height = h >= 100 && h <= 230 ? h : null; try { S.height ? localStorage.setItem('gait.height', S.height) : localStorage.removeItem('gait.height'); } catch (e) {} recompute(); };
 $('slow').onchange = () => { S.slow = $('slow').value; recompute(); };
 $('camera').onchange = () => { S.camera = $('camera').value; recompute(); };
+$('exercise').onchange = () => { S.exercise = $('exercise').value; recompute(); };
 
 // ---------- home and event pages (#running, #shot-put, ...) ----------
 const ICON = {
@@ -74,10 +77,17 @@ const ICON = {
   'shot-put': '<circle cx="28" cy="12" r="6"/><circle cx="46" cy="10" r="5" class="f"/><path d="M28 20 L30 38 L18 56 M30 38 L44 56 M28 24 L42 14 M28 26 L16 32"/>',
   discus: '<circle cx="30" cy="12" r="6"/><ellipse cx="56" cy="28" rx="6" ry="3" class="f"/><path d="M30 20 L32 38 L20 56 M32 38 L44 56 M30 24 L50 28 M30 26 L16 22"/>',
   javelin: '<circle cx="26" cy="12" r="6"/><path d="M26 20 L28 38 L16 56 M28 38 L42 56 M26 24 L12 28 M26 24 L40 16"/><path d="M4 34 L60 4" class="g"/>',
+  hammer: '<circle cx="24" cy="14" r="6"/><circle cx="56" cy="40" r="5" class="f"/><path d="M24 22 L26 40 L14 58 M26 40 L38 58 M24 26 L40 32 L56 40"/>',
+  explosive: '<circle cx="32" cy="8" r="6"/><path d="M32 16 L32 34 L24 44 L28 52 M32 34 L40 44 L36 52 M32 20 L20 10 M32 20 L44 10"/><path d="M8 62 H56" class="g"/>',
+  weights: '<circle cx="32" cy="14" r="6"/><path d="M32 22 L32 38 L22 46 L24 60 M32 38 L42 46 L40 60 M10 26 H54 M32 26 L32 22"/><path d="M10 18 V34 M54 18 V34" class="g"/>',
 };
+for (const id of ['100m', '200m', '400m', '800m', 'distance']) ICON[id] = ICON.running;
+ICON.steeple = ICON.hurdles;
 const tileSvg = (id) => `<svg viewBox="0 0 64 64" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" style="color:var(--track)">${ICON[id]}</g></svg>`;
 function renderTiles() {
-$('tiles').innerHTML = EVENTS.map((e) => `<a class="tile" href="#${e.id}">${tileSvg(e.id)}${e.id !== 'running' ? '<span class="beta">Beta</span>' : ''}<b>${esc(e.name)}</b><span>${esc(e.blurb)}</span></a>`).join('');
+const tile = (e) => `<a class="tile" href="#${e.id}">${tileSvg(e.id)}${e.family === 'run' && e.id !== 'sprint-start' ? '' : '<span class="beta">Beta</span>'}<b>${esc(e.name)}</b><span>${esc(e.blurb)}</span></a>`;
+$('tiles').innerHTML = GROUPS.map(([g, label]) => `<h3 class="groupH">${esc(label)}</h3><div class="tiles">${EVENTS.filter((e) => e.group === g).map(tile).join('')}</div>`).join('');
+$('tiles').className = '';
 // icon fills: implements solid, ground lines thinner
 for (const el of document.querySelectorAll('.tile .f')) { el.setAttribute('fill', 'currentColor'); }
 for (const el of document.querySelectorAll('.tile .g')) { el.setAttribute('stroke-width', '3'); el.setAttribute('opacity', '.6'); }
@@ -95,6 +105,8 @@ function showEvent(id) {
   $('evTitle').textContent = ev.name; $('evBeta').hidden = isRun();
   $('viewBox').hidden = ev.views.length < 2; if (ev.views.length < 2) { S.view = 'side'; }
   $('camBox').hidden = isRun();
+  $('exBox').hidden = !ev.exercises;
+  if (ev.exercises) { $('exercise').innerHTML = ev.exercises.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join(''); S.exercise = ev.exercises[0].id; } else S.exercise = null;
   $('dropTitle').textContent = `Choose a ${ev.name.toLowerCase()} clip`;
   for (const [k, el] of [['camera', 'gCamera'], ['athlete', 'gAthlete'], ['clip', 'gClip']]) $(el).innerHTML = ev.guide[k].map((x) => `<li>${esc(x)}</li>`).join('');
   document.querySelector('.pickMsg').innerHTML = `<b>Tap the ${noun()} you want to analyse.</b> Drag the slider to a moment where they are clearly visible. The app follows only this person.`;
@@ -319,7 +331,7 @@ function busy(on, txt, f) { $('busy').hidden = !on; if (txt) $('busyTxt').textCo
 // ---------- analysis & report ----------
 function recompute() {
   if (!S.pts.length) return;
-  const o = { W: S.W, H: S.H, view: S.view, heightCm: S.height, slow: S.slow, fps: S.fps, camera: S.camera };
+  const o = { W: S.W, H: S.H, view: S.view, heightCm: S.height, slow: S.slow, fps: S.fps, camera: S.camera, profile: EV().profile || 'general', exercise: S.exercise };
   S.A = isRun() ? analyze(S.frames, S.times, o) : analyzeEvent(S.event, S.frames, S.times, o);
   if (S.A.ok && S.A.pts) S.pts = S.A.pts;
   const A = S.A;
@@ -364,7 +376,7 @@ function renderReport() {
   const cad = A.metrics.find((m) => m.key === 'cadence'), ct = A.metrics.find((m) => m.key === 'contact');
   const watch = A.metrics.filter((m) => m.status === 'watch');
   if (A.field) {
-    $('headline').textContent = `${EV().name}: ${watch.length ? `${watch.length} thing${watch.length > 1 ? 's' : ''} to work on` : 'technique within typical ranges'}`;
+    $('headline').textContent = `${evTitle()}: ${watch.length ? `${watch.length} thing${watch.length > 1 ? 's' : ''} to work on` : 'technique within typical ranges'}`;
     $('sub').textContent = `Key moments found: ${A.moments.map((m) => m.label.toLowerCase()).join(', ')} · Beta: checked on simulated movement, not yet on measured clips`;
   } else {
   $('headline').textContent = cad ? `${fmt(cad.value)} steps/min${ct ? ` · ${fmt(ct.value)} ms on the ground` : ''}` : 'Running form report';
@@ -376,7 +388,7 @@ function renderReport() {
   const order = [...A.metrics].sort((a, b) => (a.status === 'watch' ? 0 : 1) - (b.status === 'watch' ? 0 : 1));
   $('cards').innerHTML = order.map((m) => `<div class="card ${m.status}">
     <span class="k">${esc(m.label)}</span>
-    <span class="v">${m.text ? esc(m.text) : fmt(m.value, Math.abs(m.value) < 10 && m.unit !== 'ms' && m.unit !== 'steps/min' ? 1 : 0)}${m.text ? '' : `<small>${esc(m.unit)}</small>`}</span>
+    <span class="v">${m.text ? esc(m.text) : fmt(m.value, digitsFor(m))}${m.text ? '' : `<small>${esc(m.unit)}</small>`}</span>
     ${rangeBar(m)}
     <span class="r">${esc(rangeText(m))}</span>
     ${m.status === 'info' ? '' : `<span class="pill">${m.status === 'watch' ? 'Worth a look' : 'In typical range'}</span>`}
@@ -400,7 +412,7 @@ $('steps').addEventListener('click', (e) => { const b = e.target.closest('button
 
 $('copy').onclick = async () => {
   const A = S.A; if (!A || !A.ok) return;
-  const lines = [`${BRAND} ${EV().name.toLowerCase()} report${runnerName() ? ' – ' + runnerName() : ''}`, A.field ? `Key moments: ${A.moments.map((x) => x.label.toLowerCase()).join(', ')}` : `${S.view === 'side' ? 'Side view' : 'View from behind'}, ${A.nSteps} landings`];
+  const lines = [`${BRAND} ${evTitle().toLowerCase()} report${runnerName() ? ' – ' + runnerName() : ''}`, A.field ? `Key moments: ${A.moments.map((x) => x.label.toLowerCase()).join(', ')}` : `${S.view === 'side' ? 'Side view' : 'View from behind'}, ${A.nSteps} landings`];
   for (const m of A.metrics) lines.push(`${m.label}: ${m.text || fmt(m.value, 1) + ' ' + m.unit}${m.status === 'watch' ? '  (worth a look)' : ''}`);
   try { await navigator.clipboard.writeText(lines.join('\n')); $('copied').textContent = 'Report copied.'; } catch (e) { $('copied').textContent = 'Copy is blocked here — take a screenshot instead.'; }
 };
@@ -704,14 +716,14 @@ function offerFile(filename, blob, label) {
 function loadScript(src) { return new Promise((res, rej) => { if (document.querySelector(`script[src="${src}"]`)) return res(); const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('load ' + src)); document.head.appendChild(s); }); }
 let exportLock = Promise.resolve();
 function lockButtons(on) { $('dlVideo').disabled = on; $('dlPdf').disabled = on; }
-const baseName = () => safeName(`Astro ${runnerName() || noun()} ${EV().name.toLowerCase()} analysis ${isoDay()}`);
+const baseName = () => safeName(`Astro ${runnerName() || noun()} ${(EV().short + (EV().exercises ? ' ' + exName() : '')).toLowerCase()} analysis ${isoDay()}`);
 
 // ---------- annotated video ----------
 async function makeEncoder(canvas) {
   const w = canvas.width, h = canvas.height;
   if ('VideoEncoder' in window && 'VideoFrame' in window) {
     try {
-      await loadScript('./vendor/mp4-muxer.js?v=20261215.1110');
+      await loadScript('./vendor/mp4-muxer.js?v=20261215.1128');
       for (const codec of ['avc1.640028', 'avc1.4d0028', 'avc1.42001f']) {
         const cfg = { codec, width: w, height: h, bitrate: 6000000, framerate: 30, avc: { format: 'avc' } };
         let sup = null; try { sup = await VideoEncoder.isConfigSupported(cfg); } catch (e) {}
@@ -768,7 +780,7 @@ $('dlVideo').onclick = async () => {
     const enc = await makeEncoder(oc);
     const A = S.A, L = S.mistakes, cad = A.metrics.find((m) => m.key === 'cadence'), ct = A.metrics.find((m) => m.key === 'contact');
     const stats = (A.field ? [`${L.length} mistake${L.length === 1 ? '' : 's'} found`] : [cad && `${fmt(cad.value)} steps/min`, ct && `${fmt(ct.value)} ms on the ground`, `${L.length} mistake${L.length === 1 ? '' : 's'} found`]).filter(Boolean).join(' · ');
-    card(c2, oc.width, oc.height, [[BRAND, 0.06, '#ff7a4d', 700], [`${EV().name} analysis`, 0.11, '#ffffff', 700, '"Barlow Condensed"'], [`${runnerName() || Noun()} · ${dateStr()}`, 0.05, '#c9cdd3', 500], [stats, 0.05, '#ffffff', 600]]);
+    card(c2, oc.width, oc.height, [[BRAND, 0.06, '#ff7a4d', 700], [`${evTitle()} analysis`, 0.11, '#ffffff', 700, '"Barlow Condensed"'], [`${runnerName() || Noun()} · ${dateStr()}`, 0.05, '#c9cdd3', 500], [stats, 0.05, '#ffffff', 600]]);
     await enc.add(75);
     const N = S.frames.length, base = Math.max(14, Math.round(panel ? Math.min(fw / 32, ph / 6.2) : fw / 36));
     const drawPanel = (mk) => {
@@ -821,14 +833,14 @@ $('dlPdf').onclick = async () => {
   if (!S.A || !S.A.ok) return;
   lockButtons(true); exStatus('Making PDF…');
   try {
-    await loadScript('./vendor/jspdf.umd.min.js?v=20261215.1110');
+    await loadScript('./vendor/jspdf.umd.min.js?v=20261215.1128');
     await thumbPromise.catch(() => {});
     const { jsPDF } = window.jspdf, doc = new jsPDF({ unit: 'mm', format: 'a4' });
     const A = S.A, L = S.mistakes, PW = 210, PH = 297, m = 14, OR = [217, 72, 31];
     const t = (s) => String(s).replace(/[^\x20-\x7E -ÿ–—‘’“”•]/g, '');
     doc.setFillColor(...OR); doc.rect(0, 0, PW, 30, 'F');
     doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(20); doc.text(BRAND, m, 14);
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(11); doc.text(`${EV().name} technique report${A.field ? ' (Beta)' : ''}`, m, 22);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(11); doc.text(`${evTitle()} technique report${A.field ? ' (Beta)' : ''}`, m, 22);
     doc.text(t(dateStr()), PW - m, 22, { align: 'right' });
     let y = 42; doc.setTextColor(20);
     doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.text(t(runnerName() ? `${Noun()}: ${runnerName()}` : Noun()), m, y);

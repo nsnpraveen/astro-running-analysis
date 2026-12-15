@@ -323,16 +323,25 @@ function refine(h, i0, step, plateau, tol, runS, runE, win = 3) {
   return Math.max(lo, Math.min(hi, fi));
 }
 
-// ---------- typical ranges (scaled to the runner) ----------
-export function ranges(heightCm) {
-  const h = heightCm || 170, d = h - 170;
+// ---------- typical ranges (scaled to the runner, by race distance) ----------
+// Adult targets at race pace; juniors usually sit at the easier end. cadTarget/cadRange steer the
+// slow-motion detection (sprinters step much faster than distance runners).
+export const PROFILES = {
+  general: { cad: [160, 190], cadTarget: 172, cadRange: [115, 245], contact: [180, 300], kneeStrike: [10, 30], kneeMax: [30, 55], shin: [-5, 8], ahead: 0.14, aheadPct: 35, hipExt: [10, 30], lean: [2, 12], osc: [0.025, 0.06] },
+  sprint: { cad: [200, 265], cadTarget: 235, cadRange: [150, 320], contact: [80, 140], kneeStrike: [10, 32], kneeMax: [25, 50], shin: [-12, 4], ahead: 0.09, aheadPct: 22, hipExt: [15, 35], lean: [3, 15], osc: [0.02, 0.05] },
+  '400': { cad: [185, 240], cadTarget: 212, cadRange: [140, 300], contact: [95, 160], kneeStrike: [10, 30], kneeMax: [28, 52], shin: [-10, 6], ahead: 0.11, aheadPct: 28, hipExt: [12, 32], lean: [3, 14], osc: [0.02, 0.055] },
+  '800': { cad: [175, 225], cadTarget: 198, cadRange: [130, 280], contact: [120, 200], kneeStrike: [10, 30], kneeMax: [30, 55], shin: [-8, 7], ahead: 0.12, aheadPct: 30, hipExt: [12, 30], lean: [3, 12], osc: [0.025, 0.06] },
+  distance: { cad: [168, 200], cadTarget: 180, cadRange: [120, 255], contact: [160, 260], kneeStrike: [10, 30], kneeMax: [30, 55], shin: [-6, 8], ahead: 0.13, aheadPct: 33, hipExt: [10, 28], lean: [2, 12], osc: [0.025, 0.06] },
+};
+export function ranges(heightCm, profile = 'general') {
+  const h = heightCm || 170, d = h - 170, P = PROFILES[profile] || PROFILES.general;
   return {
-    cadence: [Math.round(160 - 0.35 * d), Math.round(190 - 0.35 * d)],
-    contact: [180, 300],
-    kneeStrike: [10, 30], kneeMax: [30, 55], shin: [-5, 8],
-    aheadCm: [null, Math.round(0.14 * h)], aheadPct: [null, 35],
-    hipExt: [10, 30], lean: [2, 12],
-    oscCm: [Math.round(0.025 * h * 10) / 10, Math.round(0.06 * h * 10) / 10], oscPct: [5, 12],
+    cadence: [Math.round(P.cad[0] - 0.35 * d), Math.round(P.cad[1] - 0.35 * d)],
+    contact: P.contact,
+    kneeStrike: P.kneeStrike, kneeMax: P.kneeMax, shin: P.shin,
+    aheadCm: [null, Math.round(P.ahead * h)], aheadPct: [null, P.aheadPct],
+    hipExt: P.hipExt, lean: P.lean,
+    oscCm: [Math.round(P.osc[0] * h * 10) / 10, Math.round(P.osc[1] * h * 10) / 10], oscPct: [5, 12],
     pelvic: [null, 6], kneeIn: [null, 8], width: [0, null], asym: [null, 6],
   };
 }
@@ -359,7 +368,8 @@ export function analyze(frames, times, opts) {
     // a file at 50 fps or more plays in real time (raw 60/120/240 fps); only ~30 fps exports can carry
     // slow motion baked in
     const cands = opts.fps >= 50 ? [1] : [1, 2, 4, 8, 16];
-    for (const f of cands) { const cad = 60 / (stepV / f); if (cad >= 115 && cad <= 245) { const d = Math.abs(Math.log(cad / 172)); if (!best || d < best.d) best = { f, d }; } }
+    const P = PROFILES[opts.profile] || PROFILES.general;
+    for (const f of cands) { const cad = 60 / (stepV / f); if (cad >= P.cadRange[0] && cad <= P.cadRange[1]) { const d = Math.abs(Math.log(cad / P.cadTarget)); if (!best || d < best.d) best = { f, d }; } }
     slowAuto = best ? best.f : null;
   }
   const slow = opts.slow === 'auto' ? slowAuto || (opts.fps >= 50 ? 1 : 8) : +opts.slow || 1;
@@ -383,8 +393,9 @@ export function analyze(frames, times, opts) {
   // plausibility: timings a human runner can actually produce. Implausible timings on a poor clip -> no report.
   const val = (k) => (A.metrics.find((m) => m.key === k) || {}).value;
   const cad = val('cadence'), ct = val('contact'), odd = [];
-  if (Number.isFinite(cad) && (cad < 130 || cad > 240)) odd.push(`a step rate of ${Math.round(cad)} per minute`);
-  if (Number.isFinite(ct) && (ct < 90 || ct > 450)) odd.push(`ground contacts of ${Math.round(ct)} ms`);
+  const sprint = ['sprint', '400'].includes(opts.profile);
+  if (Number.isFinite(cad) && (cad < 130 || cad > (sprint ? 320 : 240))) odd.push(`a step rate of ${Math.round(cad)} per minute`);
+  if (Number.isFinite(ct) && (ct < (sprint ? 60 : 90) || ct > 450)) odd.push(`ground contacts of ${Math.round(ct)} ms`);
   const poor = C.droppedFrac > 0.3 || A.legLen < 60 || A.nSteps < 4 || A.noise > 0.025;
   if (!odd.length && poor && A.nSteps < 3) odd.push(`only ${A.nSteps} landing${A.nSteps === 1 ? '' : 's'} of the same runner`);
   if (odd.length && poor) {
@@ -523,7 +534,7 @@ function analyzePts(pts, times, opts, dtv, prev) {
   const lean = median(valid.map((i) => trunkLean(pts[i], dir)));
 
   // ---- summary metrics
-  const R = ranges(opts.heightCm);
+  const R = ranges(opts.heightCm, opts.profile);
   const M = [];
   const add = (key, label, value, unit, [lo, hi], tipLo, tipHi, info, n) => {
     if (!Number.isFinite(value)) return;

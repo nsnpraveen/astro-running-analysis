@@ -9,7 +9,7 @@ const J = 'Juniors usually sit at the easier end of this range; work towards it 
 //   needsStill (needs a still camera), needsHeight, lo/hi: { t, why, fix, drill }, good
 export const EVENTS = [
   {
-    id: 'running', name: 'Running', short: 'Running', family: 'run', views: ['side', 'back'],
+    id: 'running', group: 'run', name: 'Running (general)', short: 'Running', family: 'run', profile: 'general', views: ['side', 'back'],
     blurb: 'Stride, cadence, overstriding, knee and hip angles, trunk lean.',
     guide: {
       camera: ['Side view: phone at right angles to the path, at hip height, 3–5 m away', 'From behind: straight behind, in line with the path, or behind a treadmill'],
@@ -18,7 +18,7 @@ export const EVENTS = [
     },
   },
   {
-    id: 'sprint-start', name: 'Sprint start', short: 'Sprint start', family: 'start', views: ['side'],
+    id: 'sprint-start', group: 'run', name: 'Sprint start', short: 'Sprint start', family: 'start', views: ['side'],
     blurb: 'Set position, block exit, first steps.',
     guide: {
       camera: ['Side view at right angles to the blocks, lens at block height, 4–6 m away', 'Frame the blocks and the first 3–4 m in front'],
@@ -54,7 +54,7 @@ export const EVENTS = [
     ],
   },
   {
-    id: 'hurdles', name: 'Hurdles', short: 'Hurdles', family: 'hurdle', views: ['side'],
+    id: 'hurdles', group: 'hurdle', name: 'Hurdles', short: 'Hurdles', family: 'hurdle', views: ['side'],
     blurb: 'Take-off distance, lead and trail leg, lean, clearance height.',
     guide: {
       camera: ['Side view at right angles to one hurdle, lens at hurdle height, 6–8 m away', 'Frame 2–3 m before and after the hurdle'],
@@ -85,7 +85,7 @@ export const EVENTS = [
     ],
   },
   {
-    id: 'long-jump', name: 'Long jump', short: 'Long jump', family: 'jump', views: ['side'],
+    id: 'long-jump', group: 'jump', name: 'Long jump', short: 'Long jump', family: 'jump', views: ['side'],
     blurb: 'Plant, take-off angle, contact time, drive knee, landing reach.',
     guide: {
       camera: ['Side view at right angles to the board, lens at hip height, 8–10 m away', 'Frame the last 2 steps, the board and the first metres of flight'],
@@ -124,7 +124,7 @@ export const EVENTS = [
     ],
   },
   {
-    id: 'triple-jump', name: 'Triple jump', short: 'Triple jump', family: 'triple', views: ['side'],
+    id: 'triple-jump', group: 'jump', name: 'Triple jump', short: 'Triple jump', family: 'triple', views: ['side'],
     blurb: 'Hop-step-jump balance, contact times, upright trunk.',
     guide: {
       camera: ['Side view at right angles to the runway, 10–12 m away so all three phases fit', 'Lens at hip height, phone on a tripod'],
@@ -156,7 +156,7 @@ export const EVENTS = [
     ],
   },
   {
-    id: 'high-jump', name: 'High jump', short: 'High jump', family: 'jump', views: ['side'],
+    id: 'high-jump', group: 'jump', name: 'High jump', short: 'High jump', family: 'jump', views: ['side'],
     blurb: 'Plant lean, take-off leg, contact time, drive knee and arms.',
     guide: {
       camera: ['Side view of the take-off: phone at right angles to the jumper\'s last step, 6–8 m away', 'Lens at hip height, frame the last 2 steps and take-off'],
@@ -189,7 +189,7 @@ export const EVENTS = [
     ],
   },
   {
-    id: 'pole-vault', name: 'Pole vault', short: 'Pole vault', family: 'jump', views: ['side'],
+    id: 'pole-vault', group: 'jump', name: 'Pole vault', short: 'Pole vault', family: 'jump', views: ['side'],
     blurb: 'Take-off under the top hand, arm extension, drive knee, take-off.',
     guide: {
       camera: ['Side view at right angles to the box, 8–12 m away', 'Lens at hip height; frame the last 2 steps, take-off and the swing'],
@@ -217,7 +217,7 @@ export const EVENTS = [
     ],
   },
   {
-    id: 'shot-put', name: 'Shot put', short: 'Shot put', family: 'throw', views: ['side'],
+    id: 'shot-put', group: 'throw', name: 'Shot put', short: 'Shot put', family: 'throw', views: ['side'],
     blurb: 'Release angle and height, block leg, power position, arm strike.',
     guide: {
       camera: ['Side view at right angles to the throwing direction, 5–8 m away', 'Throwing-arm side facing the camera if possible; lens at chest height'],
@@ -250,7 +250,7 @@ export const EVENTS = [
     ],
   },
   {
-    id: 'discus', name: 'Discus', short: 'Discus', family: 'throw', views: ['side'],
+    id: 'discus', group: 'throw', name: 'Discus', short: 'Discus', family: 'throw', views: ['side'],
     blurb: 'Release angle and height, block leg, long arm at release.',
     guide: {
       camera: ['Side view at right angles to the throwing direction, outside the cage, 6–8 m away', 'Lens at chest height, on a tripod'],
@@ -278,7 +278,7 @@ export const EVENTS = [
     ],
   },
   {
-    id: 'javelin', name: 'Javelin', short: 'Javelin', family: 'throw', views: ['side'],
+    id: 'javelin', group: 'throw', name: 'Javelin', short: 'Javelin', family: 'throw', views: ['side'],
     blurb: 'Block leg, lean back, release angle and height, high elbow.',
     guide: {
       camera: ['Side view at right angles to the runway at the throwing line, 8–12 m away', 'Lens at shoulder height; frame the last 3 strides and release'],
@@ -313,19 +313,252 @@ export const EVENTS = [
       { key: 'relSpeed', label: 'Hand speed at release', unit: 'm/s', needsStill: true, needsHeight: true, digits: 1, j: 'wrist', info: 'Hand speed at release. Adults 20–28 m/s; juniors 15–22 m/s.', good: 'Release speed measured.' },
     ],
   },
+
+  // ---- running by race distance: same analysis as running, targets for that distance ----
+  ...['100m', '200m', '400m', '800m', 'distance'].map((id) => {
+    const D = {
+      '100m': { name: '100 m', profile: 'sprint', blurb: 'Max-velocity mechanics: contact time, front-side knee, cadence.', where: 'at 50–70 m, where top speed is reached' },
+      '200m': { name: '200 m', profile: 'sprint', blurb: 'Speed on the straight: contact, posture, cadence.', where: 'on the home straight (the bend twists the view)' },
+      '400m': { name: '400 m', profile: '400', blurb: 'Race-pace mechanics and how form holds up late in the race.', where: 'at 100 m and again at 350 m to compare' },
+      '800m': { name: '800 m', profile: '800', blurb: 'Efficient race-pace stride, overstriding, posture.', where: 'on a straight at race pace' },
+      distance: { name: '5000 / 10000 m', profile: 'distance', blurb: 'Economy: cadence, overstriding, bounce, posture.', where: 'on a straight at race pace, ideally late in a session' },
+    }[id];
+    return {
+      id, group: 'run', name: D.name, short: D.name, family: 'run', profile: D.profile, views: ['side', 'back'], blurb: D.blurb,
+      guide: {
+        camera: [`Side view at right angles to the lane, ${D.where}`, `Phone on a tripod at hip height, ${D.profile === 'sprint' ? '8–12' : '4–6'} m from the lane, so 2–3 strides fit in the frame`],
+        athlete: ['Run at race pace (not a jog)', 'Fitted clothing so knees and ankles show'],
+        clip: ['Slow motion 240 fps', 'At least 4 steps in view; one runner at a time'],
+      },
+    };
+  }),
+  {
+    id: 'steeple', group: 'hurdle', name: '3000 m steeplechase', short: 'Steeplechase', family: 'hurdle', views: ['side'],
+    blurb: 'Barrier clearance: take-off, lead and trail leg, lean, landing.',
+    guide: {
+      camera: ['Side view at right angles to one barrier, 6–8 m away, lens at barrier height', 'Frame 2–3 m before and after the barrier'],
+      athlete: ['Race pace over the barrier', 'For the water jump, film a separate clip'],
+      clip: ['Slow motion 240 fps on a tripod'],
+    },
+    metrics: [
+      { key: 'attack', label: 'Take-off share of the barrier stride', unit: '%', lo: 55, hi: 70, j: 'foot', info: 'Distance from take-off to the highest point, as a share of take-off-to-landing.',
+        low: { t: 'Taking off too close to the barrier', why: 'A late take-off means jumping high over the barrier.', fix: 'Adjust the stride pattern 3–4 strides out and attack from further back.', drill: 'Barrier approach runs with a take-off mark; 6 reps.' },
+        high: { t: 'Taking off too far from the barrier', why: 'Floating over the barrier wastes time and energy.', fix: 'Shorten the last stride slightly and run over the barrier.', drill: 'Barrier rhythm runs at race pace.' },
+        good: 'Good take-off distance at the barrier.' },
+      { key: 'leadKnee', label: 'Lead leg bend at the top', unit: '°', hi: 35, j: 'knee', info: 'Knee bend of the lead leg at the highest point.',
+        high: { t: 'Lead leg tucked over the barrier', why: 'A tucked lead leg makes a higher, slower clearance.', fix: 'Lead with the knee and extend the lead leg over the barrier.', drill: 'Lead-leg drills at the side of a hurdle; 3 × 8.' },
+        good: 'Lead leg extends over the barrier.' },
+      { key: 'lean', label: 'Forward lean at the top', unit: '°', lo: 10, hi: 35, j: 'trunk', info: 'Trunk lean from vertical at the highest point.',
+        low: { t: 'Too upright over the barrier', why: 'Upright clearances lift the hips and slow the run-away.', fix: 'Lean the chest slightly forward as you attack.', drill: 'Barrier walk-overs with a forward lean.' },
+        high: { t: 'Diving over the barrier', why: 'Too much lean upsets balance on landing.', fix: 'Lean from the hips but keep the head up.', drill: 'Rhythm runs over low hurdles.' },
+        good: 'Balanced lean over the barrier.' },
+      { key: 'rise', label: 'Hip rise over the barrier', unit: '% leg', hi: 55, j: 'hips', info: 'How far the hips rise above running height, as % of leg length.',
+        high: { t: 'Jumping the barrier', why: 'Rising high costs time and energy every lap (28 barriers in a race).', fix: 'Run over the barrier: attack from further back, keep the hips level.', drill: 'Low-hurdle rhythm drills; 3 × 5 hurdles.' },
+        good: 'Efficient, low clearance.' },
+      { key: 'trail', label: 'Trail knee height', unit: '% leg', lo: -20, j: 'knee', info: 'How high the trail knee comes through, relative to the hip.',
+        low: { t: 'Trail leg low and slow', why: 'A low trail leg can clip the barrier and slows the next stride.', fix: 'Bring the trail knee high and forward, foot flat.', drill: 'Trail-leg drills at the side of a hurdle; 3 × 8.' },
+        good: 'Trail leg clears high.' },
+      { key: 'landing', label: 'Landing under the body', unit: '% leg', hi: 20, j: 'foot', info: 'Lead foot position at landing vs. the hips.',
+        high: { t: 'Landing in front of the body after the barrier', why: 'Reaching on landing brakes the run-away.', fix: 'Put the lead foot down under the hips and keep running.', drill: 'Barrier run-aways: 3 strides fast after each barrier.' },
+        good: 'Lands under the body and runs away.' },
+    ],
+  },
+  {
+    id: 'hammer', group: 'throw', name: 'Hammer throw', short: 'Hammer', family: 'throw', views: ['side'],
+    blurb: 'Release angle and height, straight arms, sitting in the turns, counter.',
+    guide: {
+      camera: ['Side view at right angles to the throwing direction, outside the cage, 8–10 m away', 'Lens at hip height, on a tripod'],
+      athlete: ['Full throw with all turns', 'Fitted clothing'],
+      clip: ['Slow motion 240 fps', 'From the winds to after release'],
+    },
+    metrics: [
+      { key: 'relAngle', label: 'Release angle', unit: '°', lo: 37, hi: 46, needsStill: true, j: 'wrist', info: 'Direction of the hands at release, above horizontal.',
+        low: { t: 'Release too flat', why: 'A flat release shortens the flight.', fix: 'Lift through the finish; the low point should be in front of the right foot (right-hander).', drill: 'Standing throws with a high finish; 3 × 6.' },
+        high: { t: 'Release too steep', why: 'A steep release loses distance.', fix: 'Keep the hammer\'s orbit flatter on the last turn.', drill: 'Standing throws focusing on orbit angle.' },
+        good: 'Good release angle.' },
+      { key: 'relHeight', label: 'Release height', unit: '% height', lo: 65, hi: 100, needsHeight: true, j: 'wrist', info: 'Hand height at release vs. the athlete\'s height.',
+        low: { t: 'Low release', why: 'Releasing low loses distance.', fix: 'Stand up through the finish with long arms.', drill: 'Standing throws with full leg drive.' },
+        good: 'Good release height.' },
+      { key: 'relSpeed', label: 'Hand speed at release', unit: 'm/s', needsStill: true, needsHeight: true, digits: 1, j: 'wrist', info: 'Hand speed at release. Adults 24–30 m/s; juniors 18–25 m/s.', good: 'Release speed measured.' },
+      { key: 'arms', label: 'Arms at release', unit: '°', hi: 25, j: 'elbow', info: 'Average elbow bend at release (0 = straight).',
+        high: { t: 'Bent arms at release', why: 'Bent arms shorten the radius and slow the hammer.', fix: 'Keep the arms long and relaxed, shoulders down.', drill: 'Winds and single turns with long arms; 3 × 5.' },
+        good: 'Long arms at release.' },
+      { key: 'sit', label: 'Knee bend in the last turn', unit: '°', lo: 20, hi: 60, j: 'knee', info: 'Average knee bend in the last turn before release.',
+        low: { t: 'Too upright in the turns', why: 'Standing tall in the turns loses balance and speed.', fix: 'Sit into the turns with bent knees, hips under the shoulders.', drill: 'Turns with a light ball or bar, sitting low; 3 × 4 turns.' },
+        high: { t: 'Sitting too low in the turns', why: 'Very deep knees slow the turns.', fix: 'Stay athletic but not squatted.', drill: 'Turn drills with a mirror check.' },
+        good: 'Sits well into the turns.' },
+      { key: 'counter', label: 'Counter at release', unit: '°', lo: -30, hi: 2, j: 'trunk', info: 'Trunk lean at release; negative = sitting back against the hammer.',
+        high: { t: 'Leaning towards the hammer', why: 'Without counter the hammer pulls the thrower off balance.', fix: 'Sit back against the hammer through the finish.', drill: 'Winds and turns holding the counter position.' },
+        low: { t: 'Leaning back too much', why: 'Too much counter flattens the release.', fix: 'Keep the trunk balanced over the feet.', drill: 'Standing throws with a balanced finish.' },
+        good: 'Good counter against the hammer.' },
+    ],
+  },
+
+  {
+    id: 'explosive', group: 'train', name: 'Explosive training', short: 'Explosive', family: 'train', views: ['side'],
+    blurb: 'Jump height, contact time, reactive strength, landing.',
+    guide: {
+      camera: ['Side view, phone on a tripod 3–4 m away at hip height', 'Whole body in view including the landing (and the box for drop and box jumps)'],
+      athlete: ['Warm up first; full effort on each jump', 'Fitted clothing so knees show'],
+      clip: ['Slow motion 240 fps for contact times; 60 fps is enough for jump height', 'One jump per clip (pogo: 5–10 jumps)'],
+    },
+    exercises: [
+      { id: 'cmj', name: 'Countermovement jump', metrics: [
+        { key: 'height', label: 'Jump height', unit: 'cm', digits: 0, j: 'hips', info: 'From flight time. Adult men 40–60 cm, women 30–45 cm; juniors lower. Compare with the athlete\'s own past jumps.', good: 'Jump height measured.' },
+        { key: 'depth', label: 'Dip depth (knee bend)', unit: '°', lo: 60, hi: 110, j: 'knee', info: 'Deepest knee bend in the dip before take-off.',
+          low: { t: 'Shallow dip', why: 'Too little countermovement leaves power unused.', fix: 'Dip quickly to about a quarter-to-half squat before jumping.', drill: 'CMJs with a fast, deeper dip; 3 × 5.' },
+          high: { t: 'Dipping too deep', why: 'A very deep dip is slow and loses the stretch reflex.', fix: 'Shorten the dip and make it faster.', drill: 'Quick-dip CMJs; 3 × 5.' },
+          good: 'Good dip depth.' },
+        { key: 'arms', label: 'Arm swing at take-off', unit: '% leg', lo: -5, j: 'wrist', info: 'Highest hand vs. the shoulders at take-off (+ = above).',
+          low: { t: 'Arms not helping the jump', why: 'A strong arm swing adds around 10% to jump height.', fix: 'Swing the arms back in the dip and drive them up hard.', drill: 'Arm-swing CMJs; 3 × 5.' },
+          good: 'Good arm swing.' },
+        { key: 'trunk', label: 'Trunk at take-off', unit: '°', lo: -10, hi: 20, j: 'trunk', info: 'Trunk lean at take-off (+ forward).',
+          high: { t: 'Leaning forward at take-off', why: 'Forward lean wastes force forward instead of up.', fix: 'Finish tall: chest up, hips through.', drill: 'Wall-facing jumps to stay vertical.' },
+          good: 'Tall, vertical take-off.' },
+        { key: 'landKnee', label: 'Knee bend on landing', unit: '°', lo: 35, hi: 100, j: 'knee', info: 'Deepest knee bend after landing (shock absorption).',
+          low: { t: 'Stiff landing', why: 'Landing with straight legs loads the knees and back.', fix: 'Land softly on the balls of the feet, bending knees and hips.', drill: 'Snap-downs and stick landings; 3 × 5.' },
+          good: 'Soft, controlled landing.' },
+      ] },
+      { id: 'drop', name: 'Drop jump', metrics: [
+        { key: 'contact', label: 'Ground contact time', unit: 'ms', hi: 250, j: 'foot', info: 'Time on the ground between landing and jumping. Needs 240 fps.',
+          high: { t: 'Too long on the ground', why: 'A drop jump trains fast, stiff contacts; long contacts turn it into a squat jump.', fix: 'Think "hot ground": bounce off as quickly as possible. Lower the box if needed.', drill: 'Drop jumps from a lower box; pogo hops; 3 × 5.' },
+          good: 'Quick ground contact.' },
+        { key: 'height', label: 'Rebound jump height', unit: 'cm', digits: 0, j: 'hips', info: 'From flight time after the contact.', good: 'Jump height measured.' },
+        { key: 'rsi', label: 'Reactive strength index', unit: 'm/s', lo: 1.5, digits: 2, j: 'foot', info: 'Jump height (m) / contact time (s). Above 2 is good for trained adults; juniors lower.',
+          low: { t: 'Low reactive strength', why: 'The athlete is not yet using elastic energy well.', fix: 'Build up with lower boxes and quick contacts before adding height.', drill: 'Pogo hops, ankle bounces, low drop jumps; 3 × 8.' },
+          good: 'Good reactive strength.' },
+        { key: 'kneeContact', label: 'Knee bend on contact', unit: '°', hi: 70, j: 'knee', info: 'Deepest knee bend during the ground contact.',
+          high: { t: 'Sinking on the contact', why: 'Deep knee bend means absorbing instead of bouncing.', fix: 'Stay stiff and springy through the ankles and knees.', drill: 'Lower box height; pogo hops.' },
+          good: 'Stiff, springy contact.' },
+      ] },
+      { id: 'box', name: 'Box jump', metrics: [
+        { key: 'rise', label: 'Hip rise', unit: 'cm', needsHeight: true, digits: 0, j: 'hips', info: 'How far the hips rise above standing height.', good: 'Hip rise measured.' },
+        { key: 'depth', label: 'Dip depth (knee bend)', unit: '°', lo: 60, hi: 110, j: 'knee', info: 'Deepest knee bend in the dip before take-off.',
+          low: { t: 'Shallow dip', why: 'Too little countermovement leaves power unused.', fix: 'Dip quickly to about a half squat.', drill: 'CMJs focusing on a fast dip.' },
+          high: { t: 'Dipping too deep', why: 'A very deep dip is slow.', fix: 'Shorten and speed up the dip.', drill: 'Quick-dip jumps.' },
+          good: 'Good dip depth.' },
+        { key: 'arms', label: 'Arm swing at take-off', unit: '% leg', lo: -5, j: 'wrist', info: 'Highest hand vs. shoulders at take-off.',
+          low: { t: 'Arms not helping the jump', why: 'Arm swing adds height.', fix: 'Swing the arms up hard as you jump.', drill: 'Arm-swing jumps.' },
+          good: 'Good arm swing.' },
+      ] },
+      { id: 'broad', name: 'Broad jump', metrics: [
+        { key: 'distance', label: 'Jump distance', unit: 'cm', needsStill: true, needsHeight: true, digits: 0, j: 'foot', info: 'Take-off toes to landing heels. Adults 2.0–3.0 m; juniors less.', good: 'Distance measured.' },
+        { key: 'takeoffAngle', label: 'Take-off angle', unit: '°', lo: 30, hi: 50, needsStill: true, j: 'hips', info: 'Direction the hips travel at take-off.',
+          low: { t: 'Flat take-off', why: 'A low take-off shortens the jump.', fix: 'Jump out and up at about 40°.', drill: 'Broad jumps to a target line; 3 × 5.' },
+          high: { t: 'Jumping too high', why: 'A steep take-off wastes distance.', fix: 'Push the hips forward as you extend.', drill: 'Broad jumps with a forward cue.' },
+          good: 'Good take-off angle.' },
+        { key: 'arms', label: 'Arm swing at take-off', unit: '% leg', lo: -5, j: 'wrist', info: 'Highest hand vs. shoulders at take-off.',
+          low: { t: 'Arms not helping the jump', why: 'Arm swing adds distance.', fix: 'Swing the arms back then forward-up hard.', drill: 'Arm-swing broad jumps.' },
+          good: 'Good arm swing.' },
+        { key: 'landKnee', label: 'Knee bend on landing', unit: '°', lo: 40, hi: 110, j: 'knee', info: 'Deepest knee bend after landing.',
+          low: { t: 'Stiff landing', why: 'Landing stiff risks injury and falling back.', fix: 'Land with bent knees and hips, arms forward.', drill: 'Stick-landing broad jumps.' },
+          good: 'Soft landing.' },
+        { key: 'landTrunk', label: 'Trunk on landing', unit: '°', hi: 55, j: 'trunk', info: 'Forward lean after landing.',
+          high: { t: 'Falling forward on landing', why: 'Losing balance forward shows poor landing control.', fix: 'Land with the chest up and hold the landing for 2 s.', drill: 'Stick-landing broad jumps; 3 × 5.' },
+          good: 'Controlled landing.' },
+      ] },
+      { id: 'pogo', name: 'Pogo / repeated jumps', metrics: [
+        { key: 'contact', label: 'Average contact time', unit: 'ms', hi: 200, j: 'foot', info: 'Median ground contact. Needs 240 fps.',
+          high: { t: 'Slow contacts', why: 'Repeated jumps train quick, stiff ankles.', fix: 'Bounce off the balls of the feet with stiff ankles.', drill: 'Pogo hops on the spot; 3 × 20.' },
+          good: 'Quick contacts.' },
+        { key: 'height', label: 'Average jump height', unit: 'cm', digits: 0, j: 'hips', info: 'Median jump height from flight time.', good: 'Jump height measured.' },
+        { key: 'rsi', label: 'Reactive strength index', unit: 'm/s', lo: 1.2, digits: 2, j: 'foot', info: 'Jump height (m) / contact time (s).',
+          low: { t: 'Low reactive strength', why: 'Not yet using elastic energy well.', fix: 'Quicker contacts first, height second.', drill: 'Ankle bounces, skipping; 3 × 20.' },
+          good: 'Good reactive strength.' },
+        { key: 'kneeContact', label: 'Knee bend on contact', unit: '°', hi: 45, j: 'knee', info: 'Median deepest knee bend in each contact.',
+          high: { t: 'Too much knee bend', why: 'Pogo hops should come from the ankles.', fix: 'Keep the knees almost straight; bounce from the ankles.', drill: 'Ankle-only hops.' },
+          good: 'Springy ankles.' },
+      ] },
+    ],
+  },
+  {
+    id: 'weights', group: 'train', name: 'Weights', short: 'Weights', family: 'lift', views: ['side'],
+    blurb: 'Squat, deadlift, power clean: reps, depth, back angle, bar path, tempo.',
+    guide: {
+      camera: ['Side view at right angles to the athlete, 3–4 m away, lens at hip height', 'Whole body, bar and plates in view'],
+      athlete: ['Normal working sets; fitted clothing so hips and knees show', 'The bar path is followed from the hands'],
+      clip: ['30 or 60 fps is enough', 'The whole set in one clip'],
+    },
+    exercises: [
+      { id: 'squat', name: 'Back squat', metrics: [
+        { key: 'reps', label: 'Reps found', unit: 'reps', digits: 0, j: 'hips', info: 'Number of reps detected.', good: 'Reps counted.' },
+        { key: 'depth', label: 'Depth', unit: '% leg', lo: 0, j: 'hips', info: 'Hip crease vs. the top of the knee at the bottom (0 = parallel, + = below).',
+          low: { t: 'Not reaching depth', why: 'Partial squats build less strength through the full range.', fix: 'Sit down until the hip crease is level with or below the knee.', drill: 'Box squats to a parallel box; goblet squats with a pause; 3 × 5.' },
+          good: 'Squats to full depth.' },
+        { key: 'trunk', label: 'Trunk lean at the bottom', unit: '°', hi: 50, j: 'trunk', info: 'Forward lean of the trunk at the bottom.',
+          high: { t: 'Chest dropping forward', why: 'Too much forward lean shifts load to the lower back.', fix: 'Brace hard, chest up, elbows under the bar.', drill: 'Front squats and paused squats; 3 × 5.' },
+          good: 'Upright trunk at the bottom.' },
+        { key: 'heelLift', label: 'Heel lift at the bottom', unit: '% leg', hi: 4, j: 'foot', info: 'How far the heels rise at the bottom.',
+          high: { t: 'Heels lifting', why: 'Heel lift puts the knees under stress and the balance forward.', fix: 'Keep weight over mid-foot; work on ankle mobility.', drill: 'Ankle mobility drills; goblet squats with heels down.' },
+          good: 'Heels stay down.' },
+        { key: 'barMid', label: 'Bar over mid-foot', unit: '% leg', lo: -12, hi: 12, j: 'wrist', info: 'Hands (bar) vs. mid-foot at the bottom.',
+          low: { t: 'Bar drifting behind mid-foot', why: 'Balance shifts to the heels.', fix: 'Keep the bar over the middle of the foot.', drill: 'Paused squats with a balance cue.' },
+          high: { t: 'Bar drifting in front of mid-foot', why: 'Balance shifts to the toes and the back works harder.', fix: 'Sit back slightly and keep the chest up.', drill: 'Box squats; tempo squats.' },
+          good: 'Bar stays over mid-foot.' },
+        { key: 'upTime', label: 'Time up (concentric)', unit: 's', digits: 2, j: 'hips', info: 'Median time from the bottom to standing. Slower reps late in a set show fatigue.', good: 'Tempo measured.' },
+      ] },
+      { id: 'deadlift', name: 'Deadlift', metrics: [
+        { key: 'reps', label: 'Reps found', unit: 'reps', digits: 0, j: 'hips', info: 'Number of reps detected.', good: 'Reps counted.' },
+        { key: 'startBack', label: 'Back angle at the start', unit: '°', lo: 20, hi: 55, j: 'trunk', info: 'Trunk angle above horizontal at lift-off.',
+          low: { t: 'Hips too high at the start', why: 'A flat back angle turns the lift into a stiff-leg pull on the lower back.', fix: 'Drop the hips until the shins touch the bar and the chest is up.', drill: 'Paused deadlifts at the knee; 3 × 3.' },
+          high: { t: 'Squatting the deadlift', why: 'Hips too low push the bar forward round the knees.', fix: 'Raise the hips so the shoulders are just in front of the bar.', drill: 'Setup drills with a dowel on the back.' },
+          good: 'Good start position.' },
+        { key: 'hipsFirst', label: 'Hips rising first', unit: '°', hi: 8, j: 'hips', info: 'How much the back flattens before the bar passes the knees.',
+          high: { t: 'Hips shooting up first', why: 'The back does the work and the lower back takes the strain.', fix: 'Push the floor away; chest and hips rise together.', drill: 'Paused deadlifts just off the floor; 3 × 3.' },
+          good: 'Hips and shoulders rise together.' },
+        { key: 'barMid', label: 'Bar over mid-foot at the start', unit: '% leg', lo: -12, hi: 12, j: 'wrist', info: 'Hands (bar) vs. mid-foot at lift-off.',
+          high: { t: 'Bar too far from the shins', why: 'A bar in front of mid-foot makes the lift harder and strains the back.', fix: 'Start with the bar over mid-foot, touching the shins.', drill: 'Setup checklist every rep.' },
+          low: { t: 'Bar behind mid-foot', why: 'The bar has to travel around the knees.', fix: 'Set the bar over mid-foot.', drill: 'Setup checklist every rep.' },
+          good: 'Bar starts over mid-foot.' },
+        { key: 'lockout', label: 'Lockout', unit: '°', lo: -12, hi: 8, j: 'trunk', info: 'Trunk lean at the top (+ forward).',
+          high: { t: 'Not locking out', why: 'An unfinished rep skips the glutes.', fix: 'Finish tall: squeeze the glutes, stand straight.', drill: 'Hip thrusts; rack pulls with a pause at lockout.' },
+          low: { t: 'Leaning back at lockout', why: 'Over-extending strains the lower back.', fix: 'Stand tall; don\'t lean back.', drill: 'Lockout with a mirror check.' },
+          good: 'Clean lockout.' },
+        { key: 'upTime', label: 'Time up (concentric)', unit: 's', digits: 2, j: 'hips', info: 'Median time from lift-off to lockout.', good: 'Tempo measured.' },
+      ] },
+      { id: 'clean', name: 'Power clean', metrics: [
+        { key: 'reps', label: 'Reps found', unit: 'reps', digits: 0, j: 'hips', info: 'Number of reps detected.', good: 'Reps counted.' },
+        { key: 'startBack', label: 'Back angle at the start', unit: '°', lo: 20, hi: 55, j: 'trunk', info: 'Trunk angle above horizontal at lift-off.',
+          low: { t: 'Hips too high at the start', why: 'Starting with high hips loses the leg drive.', fix: 'Lower the hips, chest up, shoulders over the bar.', drill: 'Clean pulls from the floor; 3 × 3.' },
+          high: { t: 'Hips too low at the start', why: 'Too low a start pushes the bar forward.', fix: 'Raise the hips slightly; shoulders over the bar.', drill: 'Setup drills.' },
+          good: 'Good start position.' },
+        { key: 'extKnee', label: 'Knee at full extension', unit: '°', hi: 15, j: 'knee', info: 'Knee bend at the top of the pull (triple extension).',
+          high: { t: 'Not finishing the pull', why: 'Cutting the pull short loses bar height and power.', fix: 'Fully extend hips, knees and ankles before pulling under.', drill: 'Clean pulls and high pulls; 3 × 3.' },
+          good: 'Full triple extension.' },
+        { key: 'extTrunk', label: 'Trunk at full extension', unit: '°', lo: -18, hi: 10, j: 'trunk', info: 'Trunk lean at the top of the pull (slightly back is normal).',
+          high: { t: 'Hips not coming through', why: 'Staying bent over at the top means the hips did not drive.', fix: 'Drive the hips through to the bar; shoulders behind the bar at the top.', drill: 'Hang cleans from above the knee; 3 × 3.' },
+          low: { t: 'Leaning back too far', why: 'Over-leaning sends the bar forward.', fix: 'Extend tall, then pull under.', drill: 'Hang high pulls.' },
+          good: 'Good hip extension.' },
+        { key: 'catchKnee', label: 'Knee bend in the catch', unit: '°', lo: 20, hi: 75, j: 'knee', info: 'Knee bend when receiving the bar.',
+          low: { t: 'Catching with straight legs', why: 'A stiff catch is hard on the back and wrists.', fix: 'Receive the bar in a quarter squat, knees bent.', drill: 'Tall cleans and drop catches.' },
+          high: { t: 'Catching too low', why: 'For a power clean, a very deep catch means the pull was short.', fix: 'Pull higher; catch above parallel.', drill: 'Clean pulls; hang power cleans.' },
+          good: 'Good catch position.' },
+        { key: 'barLoop', label: 'Bar swing away', unit: '% leg', hi: 15, j: 'wrist', info: 'How far the hands (bar) move away from the body horizontally.',
+          high: { t: 'Bar swinging away from the body', why: 'A loopy bar path wastes power and makes the catch harder.', fix: 'Keep the bar close: brush the thighs, pull the elbows high and outside.', drill: 'Muscle cleans; clean pulls with a close bar; 3 × 3.' },
+          good: 'Tight bar path.' },
+      ] },
+    ],
+  },
 ];
 
+export const GROUPS = [['run', 'Sprints and running'], ['hurdle', 'Hurdles and steeplechase'], ['jump', 'Jumps'], ['throw', 'Throws'], ['train', 'Training']];
 export const EVENT = Object.fromEntries(EVENTS.map((e) => [e.id, e]));
 export const JUNIOR_NOTE = J;
 
+// Metric specs for an event (and exercise, for training events)
+export function specsFor(eventId, exercise) {
+  const e = EVENT[eventId];
+  if (e.exercises) return (e.exercises.find((x) => x.id === exercise) || e.exercises[0]).metrics;
+  return e.metrics || [];
+}
 // Coaching entry for a metric that is out of range (field events)
-export function fieldMistake(eventId, m) {
-  const spec = (EVENT[eventId].metrics || []).find((x) => x.key === m.key);
+export function fieldMistake(specs, m) {
+  const spec = specs.find((x) => x.key === m.key);
   if (!spec || !m.side) return null;
   const e = spec[m.side === 'lo' ? 'low' : 'high'];
   return e ? { ...e, j: spec.j } : null;
 }
-export function fieldGood(eventId, m) {
-  const spec = (EVENT[eventId].metrics || []).find((x) => x.key === m.key);
+export function fieldGood(specs, m) {
+  const spec = specs.find((x) => x.key === m.key);
   return spec && spec.good && m.status === 'ok' && (spec.lo != null || spec.hi != null) ? spec.good : null;
 }

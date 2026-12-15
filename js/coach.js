@@ -8,7 +8,8 @@ export function rangeText(m) {
   if (m.lo != null) return `Typical above ${m.lo}${u}`;
   return '';
 }
-export const vfmt = (m) => (m.text ? m.text : `${fmt(m.value, Math.abs(m.value) < 10 && m.unit !== 'ms' && m.unit !== 'steps/min' ? 1 : 0)}${m.unit === '°' ? '°' : ' ' + m.unit}`);
+export const digitsFor = (m) => (m.digits != null ? m.digits : Math.abs(m.value) < 10 && m.unit !== 'ms' && m.unit !== 'steps/min' ? 1 : 0);
+export const vfmt = (m) => (m.text ? m.text : `${fmt(m.value, digitsFor(m))}${m.unit === '°' ? '°' : ' ' + m.unit}`);
 export const MK = {
   cadence_lo: { t: 'Step rate too slow', why: 'Fewer, longer steps usually mean the foot lands ahead of the body, which brakes you on every step.', fix: 'Take quicker, shorter steps at the same pace: aim for about 5% more steps per minute.', drill: 'Run with a metronome app set to the target; fast-feet drill 3 × 20 m.', j: 'foot' },
   cadence_hi: { t: 'Step rate unusually high', why: 'Very quick turnover at easy pace can waste energy, or the slow-motion setting may not match the clip.', fix: 'Check the slow-motion setting; at easy pace, relax the stride slightly.', drill: 'Relaxed strides 4 × 80 m.', j: 'foot' },
@@ -69,12 +70,12 @@ export function formScore(A) {
 }
 
 // ---------- field events, sprint start and hurdles ----------
-import { fieldMistake, fieldGood } from './events.js?v=20261215.1110';
+import { fieldMistake, fieldGood } from './events.js?v=20261215.1128';
 const sevOf = (m) => { const r = m.hi != null && m.lo != null ? m.hi - m.lo : Math.abs(m.hi ?? m.lo) || 10; return m.side === 'hi' ? (m.value - m.hi) / r : (m.lo - m.value) / r; };
 export function buildFieldMistakes(A, eventId) {
   const L = [];
   for (const m of A.metrics.filter((x) => x.status === 'watch')) {
-    const c = fieldMistake(eventId, m);
+    const c = fieldMistake(A.specs, m);
     if (c && m.frame != null) L.push({ ...c, key: m.key, metrics: [m], frame: m.frame, sev: sevOf(m) });
   }
   L.sort((a, b) => b.sev - a.sev);
@@ -82,5 +83,5 @@ export function buildFieldMistakes(A, eventId) {
   return L;
 }
 export function buildFieldStrengths(A, eventId) {
-  return A.metrics.map((m) => ({ m, g: fieldGood(eventId, m) })).filter((x) => x.g).map(({ m, g }) => ({ label: m.label, val: vfmt(m), line: g }));
+  return A.metrics.map((m) => ({ m, g: fieldGood(A.specs, m) })).filter((x) => x.g).map(({ m, g }) => ({ label: m.label, val: vfmt(m), line: g }));
 }

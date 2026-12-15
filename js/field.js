@@ -13,8 +13,8 @@
 import {
   cleanFrames, filterSeries, toPts, detectContactsH, LEGS, kneeFlex, thighAngle, shinAngle, trunkLean, midHip,
   ang3, poseAt, timeAt, median, pct, mad, movingAvgNaN, stepPeriodFrames, SHOULDER_HEIGHT,
-} from './analysis.js?v=20261215.1110';
-import { EVENT } from './events.js?v=20261215.1110';
+} from './analysis.js?v=20261215.1128';
+import { EVENT, specsFor } from './events.js?v=20261215.1128';
 
 const DEG = 180 / Math.PI;
 const X = (P, k) => P[k * 3], Y = (P, k) => P[k * 3 + 1], Vv = (P, k) => P[k * 3 + 2];
@@ -55,7 +55,7 @@ export function prepare(frames, times, opts) {
   else if (opts.fps >= 50) { slow = 1; slowSource = 'fps'; }
   else {
     // only jumps have a long free flight of the body; throws and starts must not use it
-    const jumps = ['jump', 'triple', 'hurdle'].includes(opts.family);
+    const jumps = ['jump', 'triple', 'hurdle', 'train'].includes(opts.family);
     const fromFlight = jumps && cmPerPx ? slowFromFlight(light, times, contacts1, cmPerPx) : null;
     if (fromFlight) { slow = fromFlight; slowSource = 'flight'; }
     else if (opts.family === 'run' || opts.family === 'hurdle') {
@@ -172,7 +172,7 @@ const other = (s) => (s === 'L' ? 'R' : 'L');
 
 // ---------- event analysers: return raw values { key: { value, frame, n } } and key moments ----------
 // a real jump: long enough in the air (only judged when the timing is known) and the hips rise after take-off
-const MIN_FLIGHT = { 'long-jump': 0.25, 'triple-jump': 0.2, 'high-jump': 0.25, 'pole-vault': 0.25, hurdles: 0.18 };
+const MIN_FLIGHT = { 'long-jump': 0.25, 'triple-jump': 0.2, 'high-jump': 0.25, 'pole-vault': 0.25, hurdles: 0.18, steeple: 0.18 };
 function realFlight(F, fl, minDur) {
   if (F.slowSource !== 'guess' && fl.dur < minDur) return false;
   const P0 = poseAt(F.pts, fl.a); if (!P0) return false;
@@ -380,6 +380,159 @@ function throwAnalyser(kind) {
   };
 }
 ANALYSERS['shot-put'] = throwAnalyser('shot-put');
+ANALYSERS.steeple = (F) => ANALYSERS.hurdles(F);
+
+// ---------- explosive training ----------
+const avgKnee = (P) => (kneeFlex(P, 'L') + kneeFlex(P, 'R')) / 2;
+const flightHeightCm = (f) => (9.81 * f.dur * f.dur) / 8 * 100;          // flight-time method
+const framesWithin = (F, fi, secs) => { const out = []; const t0 = timeAt(F.times, fi); for (let i = Math.round(fi); i >= 0 && i < F.n && Math.abs(F.times[i] - t0) <= Math.abs(secs) * F.slow; i += Math.sign(secs) || 1) out.push(i); return out; };
+const maxOver = (F, idx, fn) => { let b = -Infinity, bi = null; for (const i of idx) if (F.pts[i]) { const v = fn(F.pts[i]); if (v > b) { b = v; bi = i; } } return bi == null ? null : { v: b, i: bi }; };
+ANALYSERS.explosive = (F, opts) => {
+  const ex = opts.exercise || 'cmj';
+  const fl = F.flights.filter((f) => realFlight(F, f, 0.1)).sort((a, b) => a.a - b.a);
+  if (!fl.length) return { error: 'No jump was found: the feet need to leave the ground with the whole body in view. Tap the athlete and keep the phone still.' };
+  const v = {}, moments = [];
+  const armsAt = (P) => (midSh(P)[1] - Math.min(Y(P, 15), Y(P, 16))) / F.legLen * 100;
+  if (ex === 'pogo') {
+    if (fl.length < 3) return { error: 'Pogo needs at least 3 jumps in a row in the clip.' };
+    const cts = [], hs = [], kc = [];
+    for (let k = 1; k < fl.length; k++) {
+      const c = fl[k].from; if (fl[k - 1].to !== c) continue;
+      const ct = F.real(timeAt(F.times, c.fe) - timeAt(F.times, c.fs)); cts.push(ct); hs.push(flightHeightCm(fl[k]));
+      const m = maxOver(F, Array.from({ length: Math.floor(c.fe) - Math.ceil(c.fs) + 1 }, (_, q) => Math.ceil(c.fs) + q), avgKnee); if (m) kc.push(m.v);
+    }
+    if (!cts.length) return { error: 'Could not find repeated jumps with ground contacts in between.' };
+    v.contact = { value: median(cts) * 1000, frame: fl[1].from.s, n: cts.length };
+    v.height = { value: median(hs), frame: fl[1].a, n: hs.length };
+    v.rsi = { value: median(hs.map((h, k) => h / 100 / cts[k])), frame: fl[1].from.s, n: cts.length };
+    if (kc.length) v.kneeContact = { value: median(kc), frame: fl[1].from.s, n: kc.length };
+    fl.slice(0, 6).forEach((f, k) => moments.push({ label: `Jump ${k + 1}`, frame: Math.round(f.a) }));
+    return { v, moments };
+  }
+  const f = [...fl].sort((a, b) => b.dur - a.dur)[0];
+  const to = f.from, land = f.to, Po = poseAt(F.pts, to.fe);
+  moments.push({ label: 'Take-off', frame: Math.round(to.fe) }, { label: 'Landing', frame: Math.round(land.fs) });
+  const before = framesWithin(F, to.fe, -1.0), after = framesWithin(F, land.fs, 0.4);
+  const dip = maxOver(F, before, avgKnee), lk = maxOver(F, after, avgKnee);
+  if (ex === 'drop') {
+    const ct = F.real(timeAt(F.times, to.fe) - timeAt(F.times, to.fs)), h = flightHeightCm(f);
+    moments.unshift({ label: 'Ground contact', frame: to.s });
+    v.contact = { value: ct * 1000, frame: to.s };
+    v.height = { value: h, frame: Math.round(f.a) };
+    v.rsi = { value: h / 100 / ct, frame: to.s };
+    const kc = maxOver(F, Array.from({ length: Math.max(1, Math.floor(to.fe) - Math.ceil(to.fs) + 1) }, (_, q) => Math.ceil(to.fs) + q), avgKnee);
+    if (kc) v.kneeContact = { value: kc.v, frame: kc.i };
+    return { v, moments };
+  }
+  if (Po) v.arms = { value: armsAt(Po), frame: Math.round(to.fe) };
+  if (dip) { v.depth = { value: dip.v, frame: dip.i }; moments.unshift({ label: 'Bottom of dip', frame: dip.i }); }
+  if (ex === 'cmj') {
+    v.height = { value: flightHeightCm(f), frame: Math.round(f.a) };
+    if (Po) v.trunk = { value: trunkLean(Po, F.dir), frame: Math.round(to.fe) };
+    if (lk) v.landKnee = { value: lk.v, frame: lk.i };
+  } else if (ex === 'box') {
+    if (F.cmPerPx) {
+      const stand = median(F.valid.slice(0, Math.max(3, Math.floor(F.valid.length * 0.15))).map((i) => (F.pts[i] ? midHip(F.pts[i])[1] : NaN)));
+      let top = Infinity; for (let i = Math.ceil(f.a); i <= Math.floor(f.b); i++) if (F.pts[i]) top = Math.min(top, midHip(F.pts[i])[1]);
+      if (Number.isFinite(stand) && Number.isFinite(top)) v.rise = { value: (stand - top) * F.cmPerPx, frame: Math.round((f.a + f.b) / 2) };
+    }
+  } else if (ex === 'broad') {
+    const Pl = poseAt(F.pts, land.fs);
+    if (F.cmPerPx && Po && Pl) {
+      const toeX = X(Po, LEGS[to.leg].toe), heelX = F.dir > 0 ? Math.min(X(Pl, 29), X(Pl, 30)) : Math.max(X(Pl, 29), X(Pl, 30));
+      v.distance = { value: F.dir * (heelX - toeX) * F.cmPerPx, frame: land.s };
+    }
+    v.takeoffAngle = { value: hipVelAngle(F, to.fe), frame: Math.round(to.fe) };
+    if (lk) { v.landKnee = { value: lk.v, frame: lk.i }; v.landTrunk = { value: trunkLean(F.pts[lk.i], F.dir), frame: lk.i }; }
+  }
+  return { v, moments };
+};
+
+// ---------- weights: reps from the hip path; the bar is followed from the hands ----------
+ANALYSERS.weights = (F, opts) => {
+  const ex = opts.exercise || 'squat';
+  const hy = F.pts.map((P) => (P ? midHip(P)[1] : NaN));
+  const bar = (P) => [(X(P, 15) + X(P, 16)) / 2, (Y(P, 15) + Y(P, 16)) / 2];
+  // bottoms (lowest hips = largest image y) with hysteresis: a bottom counts once the hips rise again by
+  // 12% of leg length; works for sets that start standing (squat) or at the bottom (deadlift, clean)
+  const thr = 0.12 * F.legLen, bottoms = [];
+  let state = 'bottom', cMax = null, cMin = null;
+  for (let i = 0; i < F.n; i++) {
+    const y = hy[i]; if (!Number.isFinite(y)) continue;
+    if (cMax == null || y > hy[cMax]) cMax = i;
+    if (cMin == null || y < hy[cMin]) cMin = i;
+    if (state === 'bottom' && hy[cMax] - y > thr) { bottoms.push(cMax); state = 'top'; cMin = i; }
+    else if (state === 'top' && y - hy[cMin] > thr) { state = 'bottom'; cMax = i; }
+  }
+  if (!bottoms.length) return { error: 'No reps were found. Film from the side with the whole body in view, and do at least one full rep.' };
+  const v = {}, moments = bottoms.map((b, k) => ({ label: `Rep ${k + 1} ${ex === 'squat' ? 'bottom' : 'start'}`, frame: b }));
+  v.reps = { value: bottoms.length, frame: bottoms[0], n: bottoms.length };
+  const nextTop = (b) => { let best = null; const t0 = F.times[b]; for (let i = b + 1; i < F.n && F.times[i] - t0 < 4 * F.slow; i++) if (Number.isFinite(hy[i]) && (best == null || hy[i] < hy[best])) best = i; return best; };
+  const midFoot = (P) => { const g = LEGS[F.near]; return (X(P, g.heel) + X(P, g.toe)) / 2; };
+  const per = (fn) => bottoms.map((b) => fn(b)).filter(Number.isFinite);
+  if (ex === 'squat') {
+    const standHeel = median(F.valid.map((i) => (F.pts[i] ? Y(F.pts[i], LEGS[F.near].heel) : NaN)).sort((a, b) => b - a).slice(0, 10));
+    v.depth = { value: median(per((b) => (hy[b] - (Y(F.pts[b], 25) + Y(F.pts[b], 26)) / 2) / F.legLen * 100)), frame: bottoms[0], n: bottoms.length };
+    v.trunk = { value: median(per((b) => trunkLean(F.pts[b], F.dir))), frame: bottoms[0], n: bottoms.length };
+    v.heelLift = { value: Math.max(0, median(per((b) => (standHeel - Y(F.pts[b], LEGS[F.near].heel)) / F.legLen * 100))), frame: bottoms[0] };
+    v.barMid = { value: median(per((b) => F.dir * (bar(F.pts[b])[0] - midFoot(F.pts[b])) / F.legLen * 100)), frame: bottoms[0] };
+    v.upTime = { value: median(per((b) => { const t = nextTop(b); return t == null ? NaN : F.real(F.times[t] - F.times[b]); })), frame: bottoms[0] };
+  } else if (ex === 'deadlift') {
+    v.startBack = { value: median(per((b) => trunkAboveHorizontal(F.pts[b], F.dir))), frame: bottoms[0] };
+    v.barMid = { value: median(per((b) => F.dir * (bar(F.pts[b])[0] - midFoot(F.pts[b])) / F.legLen * 100)), frame: bottoms[0] };
+    v.hipsFirst = { value: median(per((b) => {
+      const t = nextTop(b); if (t == null) return NaN;
+      for (let i = b; i <= t; i++) if (F.pts[i] && bar(F.pts[i])[1] <= (Y(F.pts[i], 25) + Y(F.pts[i], 26)) / 2) return trunkAboveHorizontal(F.pts[b], F.dir) - trunkAboveHorizontal(F.pts[i], F.dir);
+      return NaN;
+    })), frame: bottoms[0] };
+    v.lockout = { value: median(per((b) => { const t = nextTop(b); return t == null ? NaN : trunkLean(F.pts[t], F.dir); })), frame: nextTop(bottoms[0]) ?? bottoms[0] };
+    v.upTime = { value: median(per((b) => { const t = nextTop(b); return t == null ? NaN : F.real(F.times[t] - F.times[b]); })), frame: bottoms[0] };
+  } else if (ex === 'clean') {
+    v.startBack = { value: median(per((b) => trunkAboveHorizontal(F.pts[b], F.dir))), frame: bottoms[0] };
+    const reps = bottoms.map((b) => {
+      // full extension = fastest upward bar speed after lift-off; catch = lowest hips within 0.8 s after that
+      let e = null, ev = 0; const t0 = F.times[b];
+      for (let i = b + 1; i < F.n - 1 && F.times[i] - t0 < 2.5 * F.slow; i++) { const u = F.velMid(bar, i); if (u && -u[1] > ev) { ev = -u[1]; e = i; } }
+      if (e == null || !F.pts[e]) return null;
+      const c = maxOver(F, framesWithin(F, e, 0.8).slice(1), (P) => midHip(P)[1]);
+      let loop = 0; const bx0 = bar(F.pts[b])[0];
+      for (let i = b; i <= (c ? c.i : e); i++) if (F.pts[i]) loop = Math.max(loop, Math.abs(bar(F.pts[i])[0] - bx0));
+      return { e, c: c && c.i, extKnee: avgKnee(F.pts[e]), extTrunk: trunkLean(F.pts[e], F.dir), catchKnee: c ? avgKnee(F.pts[c.i]) : NaN, loop: loop / F.legLen * 100 };
+    }).filter(Boolean);
+    if (reps.length) {
+      v.extKnee = { value: median(reps.map((r) => r.extKnee)), frame: reps[0].e };
+      v.extTrunk = { value: median(reps.map((r) => r.extTrunk)), frame: reps[0].e };
+      v.catchKnee = { value: median(reps.map((r) => r.catchKnee)), frame: reps[0].c ?? reps[0].e };
+      v.barLoop = { value: median(reps.map((r) => r.loop)), frame: reps[0].e };
+      moments.push({ label: 'Full extension (rep 1)', frame: reps[0].e }); if (reps[0].c != null) moments.push({ label: 'Catch (rep 1)', frame: reps[0].c });
+    }
+  }
+  return { v, moments };
+};
+// hammer: both hands on the handle -> follow the midpoint of the wrists; release = its peak speed
+ANALYSERS.hammer = (F) => {
+  const hands = (P) => [(X(P, 15) + X(P, 16)) / 2, (Y(P, 15) + Y(P, 16)) / 2];
+  let best = null;
+  for (let i = Math.max(1, Math.floor(F.n * 0.25)); i < F.n - 1; i++) { const u = F.velMid(hands, i); if (!u) continue; const sp = Math.hypot(u[0], u[1]); if (!best || sp > best.sp) best = { i, sp, u }; }
+  const unsure = F.slowSource === 'guess' ? 8 : 1;
+  if (!best || best.sp / F.legLen < 5 / unsure || !F.pts[best.i]) return { error: 'No hammer release was found. Tap the thrower and film the whole throw from the side.' };
+  const Pr = F.pts[best.i], dir = Math.sign(best.u[0]) || F.dir, v = {};
+  const us = [-1, 0, 1].map((d) => F.velMid(hands, best.i + d)).filter(Boolean);
+  v.relAngle = { value: Math.atan2(-median(us.map((u) => u[1])), dir * median(us.map((u) => u[0]))) * DEG, frame: best.i };
+  if (F.cmPerPx) {
+    const gy = median([F.ground.L[best.i], F.ground.R[best.i]].filter(Number.isFinite));
+    v.relHeight = { value: ((gy - hands(Pr)[1]) * F.cmPerPx) / F.heightCm * 100, frame: best.i };
+    v.relSpeed = { value: (best.sp * F.cmPerPx) / 100, frame: best.i };
+  }
+  v.arms = { value: (elbowBend(Pr, 'L') + elbowBend(Pr, 'R')) / 2, frame: best.i };
+  // last turn: the 0.6 s (real) before release
+  const t0 = F.times[best.i] - 0.6 * F.slow;
+  const turn = []; for (let i = best.i; i >= 0 && F.times[i] >= t0; i--) if (F.pts[i]) turn.push((kneeFlex(F.pts[i], 'L') + kneeFlex(F.pts[i], 'R')) / 2);
+  let i0 = best.i; while (i0 > 0 && F.times[i0] > t0) i0--;
+  if (turn.length >= 3) v.sit = { value: median(turn), frame: Math.round((i0 + best.i) / 2) };
+  v.counter = { value: trunkLean(Pr, dir), frame: best.i };
+  return { v, throwDir: dir, moments: [{ label: 'Last turn', frame: i0 }, { label: 'Release', frame: best.i }] };
+};
 ANALYSERS.discus = throwAnalyser('discus');
 ANALYSERS.javelin = throwAnalyser('javelin');
 
@@ -391,15 +544,17 @@ export function analyzeEvent(eventId, frames, times, opts) {
   F.heightCm = opts.heightCm; F.eventId = eventId;
   const res = { ok: true, event: eventId, view: 'side', field: true, pts: F.pts, dir: F.dir, near: F.near, legLen: F.legLen, slow: F.slow, slowSource: F.slowSource,
     fsReal: F.fsReal, noise: F.noise, contacts: F.contacts, n: F.n, warnings: [], metrics: [], steps: [], strikes: [], nSteps: 0 };
-  const out = ANALYSERS[eventId](F);
+  const out = ANALYSERS[eventId](F, opts);
   if (out.error) return { ok: false, event: eventId, error: out.error };
   const near = []; for (const m of out.moments) for (let d = -4; d <= 4; d++) near.push(F.widthAt(m.frame + d));
-  if (median(near) > 0.3) return { ok: false, event: eventId, error: 'At the key moment this looks like a front or back view. These measurements need a side view: film at right angles to the athlete\'s path.' };
+  if (ev.family !== 'lift' && median(near) > 0.3) return { ok: false, event: eventId, error: 'At the key moment this looks like a front or back view. These measurements need a side view: film at right angles to the athlete\'s path.' };
   res.moments = out.moments.filter((m) => m.frame != null).sort((a, b) => a.frame - b.frame);
   if (out.throwDir) res.dir = out.throwDir;
   res.leg = out.leg || F.near; res.arm = out.arm || null;
   const still = opts.camera !== 'moving';
-  for (const spec of ev.metrics) {
+  const specs = specsFor(eventId, opts.exercise);
+  res.specs = specs; res.exercise = opts.exercise;
+  for (const spec of specs) {
     const r = out.v[spec.key];
     if (!r || !Number.isFinite(r.value)) continue;
     if (spec.needsStill && !still) continue;
@@ -413,7 +568,8 @@ export function analyzeEvent(eventId, frames, times, opts) {
   // confidence: field events are Beta -> at most Medium; timing needs real slow motion
   for (const m of res.metrics) {
     let sc = F.noise < 0.012 ? 1 : 0;
-    if (/contact|Speed|approach|takeoffAngle|relAngle/.test(m.key) && (F.fsReal < 100 || F.slowSource === 'guess')) sc -= 1;
+    if (/contact|Speed|approach|takeoffAngle|relAngle|height|rsi|Time/.test(m.key) && (F.fsReal < 100 || F.slowSource === 'guess')) sc -= 1;
+    if (/height|rsi/.test(m.key) && F.slowSource === 'guess') sc -= 1;
     if (F.legLen < 60) sc -= 1;
     m.conf = sc >= 1 ? 'Medium' : 'Low';
   }

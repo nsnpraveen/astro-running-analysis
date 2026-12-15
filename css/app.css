@@ -157,3 +157,5 @@ td button{min-height:36px;padding:0 10px}
 .notes textarea{font:inherit;font-size:16px;border-radius:10px;border:1px solid #3a3e46;background:#1f2228;color:#fff;padding:10px}
 .delta{font-size:14px;font-weight:600}
 .delta.up{color:#1f8a4c}.delta.down{color:var(--track)}
+
+.groupH{font-size:24px;margin:22px 0 10px;color:var(--mute)}

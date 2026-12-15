@@ -2,7 +2,13 @@
 
 A website that analyses slow-motion track and field videos right in the phone's browser (iPhone and Android). No app install, no server, no account. Videos never leave the device.
 
-**Events:** Running, Sprint start, Hurdles, Long jump, Triple jump, High jump, Pole vault, Shot put, Discus, Javelin. Pick an event on the home screen; each has its own filming guide, key moments, measurements, mistakes with cues and drills, and a video and PDF to share. Events other than running are Beta: they reuse the benchmarked building blocks but have not yet been checked against measured clips.
+**Events (19):**
+- *Sprints and running:* Running (general), 100 m, 200 m, 400 m, 800 m, 5000 / 10000 m (each with its own race-pace targets), Sprint start
+- *Hurdles and steeplechase:* Hurdles, 3000 m steeplechase (barrier clearance)
+- *Jumps:* Long jump, Triple jump, High jump, Pole vault
+- *Throws:* Shot put, Discus, Hammer, Javelin
+- *Training:* Explosive (countermovement jump, drop jump, box jump, broad jump, pogo – jump height from flight time, contact time, reactive strength index, landing) and Weights (back squat, deadlift, power clean – reps, depth, back angle, bar path from the hands, tempo)
+ Pick an event on the home screen; each has its own filming guide, key moments, measurements, mistakes with cues and drills, and a video and PDF to share. Events other than running are Beta: they reuse the benchmarked building blocks but have not yet been checked against measured clips.
 
 **Built for coaches:** the report leads with *Today's focus* (one thing to fix, with a cue and a drill), shows *what the athlete is doing well*, tracks *progress since last time* per athlete and event on the phone, and adds the coach's notes to the PDF.
 
