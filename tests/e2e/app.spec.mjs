@@ -10,7 +10,7 @@ test.beforeEach(async ({ page }) => {
     const res = await r.fetch(); const body = (await res.text()).replace('src = crop;', 'src = crop; window.__crop = { sx, sy, sd };');
     await r.fulfill({ response: res, body });
   });
-  await page.goto('/index.html');
+  await page.goto('/index.html#running');
   await expect(page.locator('#engine')).toHaveText('Ready', { timeout: 120000 });
   await expect(page.locator('#ver')).toContainText('version');
 });
@@ -53,3 +53,30 @@ test('whole frame analysis works without tapping', async ({ page }) => {
   await expect(page.locator('#report')).toHaveClass(/on/, { timeout: 180000 });
   await expect(page.locator('#headline')).toContainText('steps/min');
 });
+
+test('home page lists all ten events', async ({ page }) => {
+  await page.goto('/index.html');
+  await expect(page.locator('.tile')).toHaveCount(10);
+  await page.locator('.tile', { hasText: 'Shot put' }).click();
+  await expect(page.locator('#evTitle')).toHaveText('Shot put');
+  await expect(page.locator('#gCamera li').first()).toBeVisible();
+  await page.click('#backHome');
+  await expect(page.locator('#home')).toBeVisible();
+});
+
+for (const id of ['sprint-start', 'hurdles', 'long-jump', 'triple-jump', 'high-jump', 'pole-vault', 'shot-put', 'discus', 'javelin']) {
+  test(`${id}: analysis gives a report or a clear message`, async ({ page }) => {
+    await page.goto(`/index.html#${id}`);
+    await page.fill('#height', '172');
+    await page.setInputFiles('#file', here('./fixtures/blank-1280x720-30fps.mp4'));
+    await page.click('#startAll');
+    await expect(page.locator('#report')).toHaveClass(/on/, { timeout: 180000 });
+    const head = await page.locator('#headline').textContent();
+    expect(head.length).toBeGreaterThan(5);
+    if (/to work on|within typical/.test(head)) {
+      await expect(page.locator('#steps tbody tr').first()).toBeVisible();
+      await page.click('#dlPdf');
+      await expect(page.locator('.ready[data-kind="PDF report"]')).toBeVisible({ timeout: 60000 });
+    }
+  });
+}

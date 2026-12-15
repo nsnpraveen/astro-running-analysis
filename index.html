@@ -4,30 +4,38 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Astro Sports and Fitness</title>
-<meta name="description" content="Astro Sports and Fitness running form analysis: upload a slow-motion running video to see the skeleton, joint angles and mistakes, then share an annotated video and PDF report with the runner.">
+<meta name="description" content="Astro Sports and Fitness technique analysis for running, sprint start, hurdles, jumps and throws: upload a slow-motion video to see the skeleton, joint angles and mistakes, then share an annotated video and PDF report with the athlete.">
 <meta name="theme-color" content="#d9481f">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%23d9481f%22/%3E%3Ctext x=%2216%22 y=%2223%22 font-family=%22Arial%22 font-weight=%22700%22 font-size=%2219%22 fill=%22white%22 text-anchor=%22middle%22%3EA%3C/text%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
-<link rel="stylesheet" href="./css/app.css?v=20261214.2256">
+<link rel="stylesheet" href="./css/app.css?v=20261215.1110">
 </head>
 <body>
 
 <header><div class="wrap">
-  <div><h1>Astro Sports and Fitness</h1><p>Running form analysis: skeleton, joint angles and mistakes from a slow-motion clip</p></div>
+  <div><h1>Astro Sports and Fitness</h1><p>Track and field technique analysis: skeleton, joint angles and mistakes from a slow-motion clip</p></div>
   <span id="engine">Loading pose model…</span>
 </div></header>
+<section id="home" class="wrap" aria-label="Choose an event">
+  <h2 class="homeH">Choose an event</h2>
+  <p class="homeP">Pick the event, film the athlete from the side, and get the skeleton, measurements, mistakes with fixes and drills, and a video and PDF to share. Everything runs on this phone.</p>
+  <div id="tiles" class="tiles"></div>
+  <p class="homeNote">Events marked Beta use the same tested building blocks as running but have not yet been checked against measured clips. The app sees the athlete, not the implement, bar or hurdle: release values come from the throwing hand's path.</p>
+</section>
+<div id="evbar" class="wrap" hidden><a href="#" id="backHome">← All events</a><h2 id="evTitle"></h2><span id="evBeta" class="beta" hidden>Beta</span></div>
 <div id="update" hidden><div class="wrap"><span>A new version of the app is available.</span><button id="updBtn">Update now</button></div></div>
 
-<section class="wrap settings" aria-label="Settings">
-  <div style="display:grid;gap:4px"><span style="font-size:14px;color:var(--mute)">Camera view</span>
+<section id="settings" class="wrap settings" aria-label="Settings">
+  <div id="viewBox" style="display:grid;gap:4px"><span style="font-size:14px;color:var(--mute)">Camera view</span>
     <div class="seg" role="group" aria-label="Camera view"><button id="vSide" aria-pressed="true">Side</button><button id="vBack" aria-pressed="false">From behind</button></div></div>
-  <label>Runner name<input id="rname" type="text" autocomplete="off" placeholder="e.g. Arun" style="width:160px"></label>
-  <label>Runner height (cm)<input id="height" type="number" inputmode="numeric" min="100" max="230" placeholder="e.g. 172"></label>
+  <label id="camBox" hidden>Camera<select id="camera"><option value="still">Still (tripod)</option><option value="moving">Followed the athlete</option></select></label>
+  <label>Athlete name<input id="rname" type="text" autocomplete="off" placeholder="e.g. Arun" style="width:160px"></label>
+  <label>Athlete height (cm)<input id="height" type="number" inputmode="numeric" min="100" max="230" placeholder="e.g. 172"></label>
   <label>Slow motion<select id="slow">
-    <option value="auto">Auto (from step rhythm)</option>
+    <option value="auto">Auto</option>
     <option value="1">Plays at real speed</option>
     <option value="4">4× slowed (120 fps)</option>
     <option value="8">8× slowed (240 fps)</option>
@@ -55,14 +63,14 @@
     <rect x="270" y="236" width="128" height="32" rx="8" fill="#2f7be0"/><text x="334" y="258" fill="#fff" font-family="Barlow Condensed,sans-serif" font-size="20" font-weight="700" text-anchor="middle">Contact 240 ms</text>
   </svg>
   <div>
-    <h2>Choose a running clip</h2>
+    <h2 id="dropTitle">Choose a running clip</h2>
     <p style="margin:0 0 18px;color:var(--mute)">Slow motion from an iPhone or Android works best. The video stays on your phone and is analysed right here.</p>
     <label class="pick" id="pickLbl">Choose video<input id="file" type="file" accept="video/*"></label>
-    <p style="margin:14px 0 0"><a href="#guide" style="color:var(--track);font-weight:600">How to use and how to film ↓</a></p>
+    <p style="margin:14px 0 0"><button type="button" id="toGuide" style="background:none;border:0;padding:0;color:var(--track);font-weight:600;min-height:44px">How to use and how to film ↓</button></p>
     <ul>
       <li>Phone held sideways, kept still at hip height, 3–5 m away</li>
       <li>Side view for knee, overstride and lean. Film from behind for hip drop and knee drift</li>
-      <li>Runner visible head to toe, in fitted clothes and good light</li>
+      <li>Athlete visible head to toe, in fitted clothes and good light</li>
       <li>A 4–10 second clip with at least 4 steps</li>
     </ul>
   </div>
@@ -71,16 +79,16 @@
 <section id="guide" class="wrap" aria-label="How to use">
   <h2>How to use</h2>
   <ol class="steps">
-    <li><b>1</b><strong>Film the runner</strong><span>Record a 4–10 second slow-motion clip, following the filming guide below.</span></li>
-    <li><b>2</b><strong>Fill in the details</strong><span>Enter the runner's name and height, and choose Side or From behind to match the video.</span></li>
+    <li><b>1</b><strong>Film the athlete</strong><span>Record a 4–10 second slow-motion clip, following the filming guide below.</span></li>
+    <li><b>2</b><strong>Fill in the details</strong><span>Enter the athlete's name and height (needed for speeds and heights), and how the camera was held.</span></li>
     <li><b>3</b><strong>Choose the video</strong><span>Tap "Choose video" and pick the clip. It is analysed on this phone and never uploaded.</span></li>
     <li><b>4</b><strong>Review the mistakes</strong><span>Read the mistakes list, tap "Show in video" and step through the frames with ◀ ▶.</span></li>
-    <li><b>5</b><strong>Share with the runner</strong><span>Save the annotated video and the PDF report, then send them on WhatsApp or by email.</span></li>
+    <li><b>5</b><strong>Share with the athlete</strong><span>Save the annotated video and the PDF report, then send them on WhatsApp or by email.</span></li>
   </ol>
 
   <h2>How to film the video</h2>
   <div class="film">
-    <svg viewBox="0 0 440 330" role="img" aria-label="Top-down view: the runner moves along a lane, the phone stands on a tripod 3 to 5 metres to the side, at right angles to the lane, held sideways">
+    <svg viewBox="0 0 440 330" role="img" aria-label="Top-down view: the athlete moves along a lane, the phone stands on a tripod 3 to 5 metres to the side, at right angles to the lane, held sideways">
       <rect width="440" height="330" fill="#17191d"/>
       <rect x="0" y="60" width="440" height="80" fill="#a63a1c"/>
       <g stroke="#fff" stroke-width="2" opacity=".7"><line x1="0" y1="60" x2="440" y2="60"/><line x1="0" y1="140" x2="440" y2="140"/></g>
@@ -89,7 +97,7 @@
       <path d="M250 100 H320" stroke="#fff" stroke-width="4" marker-end="url(#ar)"/>
       <path d="M90 100 H180" stroke="#fff" stroke-width="3" stroke-dasharray="6 6" opacity=".6"/>
       <defs><marker id="ar" markerWidth="8" markerHeight="8" refX="4" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#fff"/></marker></defs>
-      <text x="236" y="84" fill="#fff" font-family="Barlow,sans-serif" font-size="14">runner</text>
+      <text x="236" y="84" fill="#fff" font-family="Barlow,sans-serif" font-size="14">athlete</text>
       <line x1="220" y1="150" x2="220" y2="240" stroke="#ffd400" stroke-width="2" stroke-dasharray="5 5"/>
       <text x="230" y="200" fill="#ffd400" font-family="Barlow Condensed,sans-serif" font-size="22" font-weight="700">3–5 m</text>
       <path d="M180 270 L220 250 L260 270" fill="none" stroke="#2f7be0" stroke-width="3" opacity=".9"/>
@@ -103,28 +111,13 @@
         <li><b>Android:</b> Camera → More → Slow motion. Use the highest frame rate (240 or 120 fps) at 1080p.</li>
         <li>No zoom, no filters, no cinematic or portrait mode.</li>
       </ul></div>
-      <div><h3>Camera position</h3><ul>
-        <li>Hold the phone sideways (landscape) and keep it completely still, ideally on a tripod.</li>
-        <li>Put it at the runner's hip height, 3–5 m away.</li>
-        <li><b>Side view:</b> at right angles to the path, so the runner crosses the middle of the frame.</li>
-        <li><b>From behind:</b> straight behind, in line with the path, or behind a treadmill.</li>
-      </ul></div>
-      <div><h3>The runner</h3><ul>
-        <li>Warm up first, then run at normal training pace.</li>
-        <li>Fitted clothes or shorts so knees and ankles show. Shoes on.</li>
-        <li>Whole body in the frame, head to toe, the whole time.</li>
-        <li>Only one person in the shot.</li>
-      </ul></div>
-      <div><h3>The clip</h3><ul>
-        <li>4–10 seconds with at least 4 steps in view.</li>
-        <li>Good daylight or a bright room. Avoid filming into the sun.</li>
-        <li>Plain background if possible.</li>
-        <li>On a treadmill, film from the side at belt level so feet stay in view.</li>
-      </ul></div>
+      <div><h3>Camera position</h3><ul id="gCamera"></ul></div>
+      <div><h3>The athlete</h3><ul id="gAthlete"></ul></div>
+      <div><h3>The clip</h3><ul id="gClip"></ul></div>
     </div>
   </div>
   <div class="dont"><strong>These give wrong results</strong><ul>
-    <li>Following the runner by moving or panning the phone</li>
+    <li>Following the athlete by moving or panning the phone (angles still work, speeds and distances do not)</li>
     <li>Filming at an angle instead of straight from the side or behind</li>
     <li>Feet cut off at the bottom of the frame, or long grass hiding the feet</li>
     <li>Loose tracksuit bottoms or a long dress covering the knees</li>
@@ -171,8 +164,15 @@
   <p id="sub"></p>
   <span id="score"></span>
   <div id="warn" hidden></div>
+  <div id="focus" class="focus" hidden>
+    <span class="flabel">Today's focus</span>
+    <h3 id="fT"></h3>
+    <p id="fFix"></p>
+    <p id="fDrill"></p>
+    <p id="fNext" class="fnext"></p>
+  </div>
   <div id="goodWrap">
-    <h2 class="sec" id="goodHead">What the runner is doing well</h2>
+    <h2 class="sec" id="goodHead">What the athlete is doing well</h2>
     <ul class="good" id="good"></ul>
   </div>
   <div id="mkWrap">
@@ -180,23 +180,24 @@
     <div id="mistakes"></div>
   </div>
   <div class="export" id="exportBar">
-    <div><h3>Share with the runner</h3><p>1. Make the video and/or the PDF. 2. Tap <b>Share</b> and pick WhatsApp, Mail or Drive. The video pauses on every mistake; the PDF has strengths, areas of improvement, drills and a 4-week plan.</p></div>
+    <div><h3>Share with the athlete</h3><p>1. Make the video and/or the PDF. 2. Tap <b>Share</b> and pick WhatsApp, Mail or Drive. The video pauses on every mistake; the PDF has strengths, areas of improvement, drills and a 4-week plan.</p></div>
     <div class="btns"><button id="dlVideo" class="primary">Make video with mistakes</button><button id="dlPdf">Make PDF report</button></div>
+    <label class="notes">Coach notes for the PDF (optional)<textarea id="coachNotes" rows="3" placeholder="e.g. Work on the penultimate step this week; re-film on Saturday."></textarea></label>
     <p id="exStatus" aria-live="polite"></p>
     <div id="readyFiles"></div>
     <video id="preview" controls playsinline hidden></video>
   </div>
   <h2 class="sec">All measurements</h2>
   <div class="cards" id="cards"></div>
-  <h2 class="sec">Step by step</h2>
+  <h2 class="sec" id="stepsHead">Step by step</h2>
   <div class="scroll"><table class="stack" id="steps"></table></div>
-  <p class="note" style="margin-top:20px">A single phone camera sees in 2D, so angles are estimates, best from a true side-on view with a still camera. Ranges are typical values for recreational runners, not medical limits. Use this as a coaching aid and talk to a physio about any pain.</p>
+  <p class="note" style="margin-top:20px">A single phone camera sees in 2D, so angles are estimates, best from a true side-on view with a still camera. Ranges are typical adult technique targets (juniors usually sit at the easier end), not medical limits. Use this as a coaching aid and talk to a physio about any pain.</p>
 </section>
 
 <p id="ver"></p>
 <video id="vid" playsinline muted preload="auto" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none"></video>
 <video id="vx" playsinline muted preload="auto" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none"></video>
 
-<script type="module" src="./js/app.js?v=20261214.2256"></script>
+<script type="module" src="./js/app.js?v=20261215.1110"></script>
 </body>
 </html>

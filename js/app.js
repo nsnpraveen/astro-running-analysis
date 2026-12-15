@@ -1,11 +1,13 @@
-// Astro Sports and Fitness – running form analysis app (UI, viewer, exports).
-// Pure maths lives in analysis.js, coaching text in coach.js.
-import { smoothFrames, analyze, frameReadout, LEGS, kneeFlex, trunkLean, thighAngle, kneeInward, pelvisTilt } from './analysis.js?v=20261214.2256';
-import { fmt, vfmt, rangeText, buildMistakes, buildStrengths, formScore } from './coach.js?v=20261214.2256';
+// Astro Sports and Fitness – track and field technique analysis (UI, viewer, exports).
+// Pure maths: analysis.js (running) and field.js (other events); coaching text: coach.js and events.js.
+import { smoothFrames, analyze, frameReadout, LEGS, kneeFlex, trunkLean, thighAngle, kneeInward, pelvisTilt } from './analysis.js?v=20261215.1110';
+import { fmt, vfmt, rangeText, buildMistakes, buildStrengths, formScore, buildFieldMistakes, buildFieldStrengths } from './coach.js?v=20261215.1110';
+import { EVENTS, EVENT } from './events.js?v=20261215.1110';
+import { analyzeEvent } from './field.js?v=20261215.1110';
 {
 const $ = (id) => document.getElementById(id);
 // ---------- version check: GitHub Pages and browsers cache files for a while ----------
-const APP_VERSION = '20261214.2256';
+const APP_VERSION = '20261215.1110';
 $('ver').textContent = `Astro Sports and Fitness · version ${APP_VERSION}`;
 async function checkUpdate() {
   try {
@@ -21,18 +23,22 @@ checkUpdate();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
 const vid = $('vid'), vx = $('vx'), cv = $('cv');
 let ctx = cv.getContext('2d'), tw = 1280, th = 720;
-const S = { view: 'side', height: null, slow: 'auto', frames: [], pts: [], times: [], A: null, cur: 0, W: 0, H: 0, fps: 30, busy: false, playing: false };
+const S = { event: 'running', camera: 'still', view: 'side', height: null, slow: 'auto', frames: [], pts: [], times: [], A: null, cur: 0, W: 0, H: 0, fps: 30, busy: false, playing: false };
+const EV = () => EVENT[S.event];
+const isRun = () => S.event === 'running';
+const noun = () => (isRun() ? 'runner' : 'athlete');
+const Noun = () => (isRun() ? 'Runner' : 'Athlete');
 let landmarker = null, enginePromise = null;
 const MAXF = 600;
 
 try { const n = localStorage.getItem('gait.name'); if (n) $('rname').value = n; } catch (e) {}
-$('rname').oninput = () => { try { localStorage.setItem('gait.name', $('rname').value); } catch (e) {} if (S.A && S.A.ok) $('goodHead').textContent = `What ${runnerName() || 'the runner'} is doing well`; };
+$('rname').oninput = () => { try { localStorage.setItem('gait.name', $('rname').value); } catch (e) {} if (S.A && S.A.ok) $('goodHead').textContent = `What ${runnerName() || 'the ' + noun()} is doing well`; };
 try { const h = +localStorage.getItem('gait.height'); if (h) { S.height = h; $('height').value = h; } } catch (e) {}
 
 // ---------- engine ----------
 async function loadEngine() {
   const eng = $('engine');
-  const { FilesetResolver, PoseLandmarker } = await import('../vendor/mediapipe/vision_bundle.mjs?v=20261214.2256');
+  const { FilesetResolver, PoseLandmarker } = await import('../vendor/mediapipe/vision_bundle.mjs?v=20261215.1110');
   const r = await fetch('./models/pose_landmarker_full.task');
   if (!r.ok) throw new Error('model ' + r.status);
   const total = +r.headers.get('content-length') || 9398198;
@@ -54,6 +60,57 @@ $('vSide').onclick = () => setView('side');
 $('vBack').onclick = () => setView('back');
 $('height').oninput = () => { const h = +$('height').value; S.height = h >= 100 && h <= 230 ? h : null; try { S.height ? localStorage.setItem('gait.height', S.height) : localStorage.removeItem('gait.height'); } catch (e) {} recompute(); };
 $('slow').onchange = () => { S.slow = $('slow').value; recompute(); };
+$('camera').onchange = () => { S.camera = $('camera').value; recompute(); };
+
+// ---------- home and event pages (#running, #shot-put, ...) ----------
+const ICON = {
+  running: '<circle cx="40" cy="12" r="6"/><path d="M38 20 L32 40 L20 50 M32 40 L44 52 L40 62 M36 26 L48 32 M36 26 L24 30"/>',
+  'sprint-start': '<circle cx="50" cy="34" r="6"/><path d="M44 38 L28 40 L18 56 M28 40 L34 56 L26 62 M44 40 L46 58 M40 40 L40 58"/><path d="M8 62 H60" class="g"/>',
+  hurdles: '<circle cx="30" cy="12" r="6"/><path d="M30 20 L36 36 L56 34 M36 36 L20 40 L14 34 M32 24 L46 22"/><path d="M40 62 V44 H62 V62" class="g"/>',
+  'long-jump': '<circle cx="34" cy="14" r="6"/><path d="M34 22 L36 38 L56 40 M36 38 L54 46 M34 26 L22 18"/><path d="M4 60 H34 M44 60 H62" class="g"/>',
+  'triple-jump': '<circle cx="30" cy="12" r="6"/><path d="M30 20 L34 36 L22 48 M34 36 L50 40 L56 50 M32 24 L44 20"/><path d="M6 60 h10 M26 60 h10 M46 60 h10" class="g"/>',
+  'high-jump': '<circle cx="18" cy="26" r="6"/><path d="M24 28 L44 22 L58 30 M44 22 L54 14 M30 26 L26 16"/><path d="M4 34 H62" class="g"/>',
+  'pole-vault': '<circle cx="44" cy="14" r="6"/><path d="M42 22 L40 40 L30 52 M40 40 L48 54 M42 26 L54 8"/><path d="M10 62 L56 6" class="g"/>',
+  'shot-put': '<circle cx="28" cy="12" r="6"/><circle cx="46" cy="10" r="5" class="f"/><path d="M28 20 L30 38 L18 56 M30 38 L44 56 M28 24 L42 14 M28 26 L16 32"/>',
+  discus: '<circle cx="30" cy="12" r="6"/><ellipse cx="56" cy="28" rx="6" ry="3" class="f"/><path d="M30 20 L32 38 L20 56 M32 38 L44 56 M30 24 L50 28 M30 26 L16 22"/>',
+  javelin: '<circle cx="26" cy="12" r="6"/><path d="M26 20 L28 38 L16 56 M28 38 L42 56 M26 24 L12 28 M26 24 L40 16"/><path d="M4 34 L60 4" class="g"/>',
+};
+const tileSvg = (id) => `<svg viewBox="0 0 64 64" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" style="color:var(--track)">${ICON[id]}</g></svg>`;
+function renderTiles() {
+$('tiles').innerHTML = EVENTS.map((e) => `<a class="tile" href="#${e.id}">${tileSvg(e.id)}${e.id !== 'running' ? '<span class="beta">Beta</span>' : ''}<b>${esc(e.name)}</b><span>${esc(e.blurb)}</span></a>`).join('');
+// icon fills: implements solid, ground lines thinner
+for (const el of document.querySelectorAll('.tile .f')) { el.setAttribute('fill', 'currentColor'); }
+for (const el of document.querySelectorAll('.tile .g')) { el.setAttribute('stroke-width', '3'); el.setAttribute('opacity', '.6'); }
+}
+const PAGE = ['evbar', 'settings', 'drop', 'guide', 'work', 'report'];
+function showHome() {
+  stopPlay();
+  $('home').hidden = false; for (const id of PAGE) $(id).hidden = true;
+  document.title = 'Astro Sports and Fitness';
+}
+function showEvent(id) {
+  stopPlay();
+  S.event = id; const ev = EV();
+  $('home').hidden = true; for (const k of PAGE) $(k).hidden = false;
+  $('evTitle').textContent = ev.name; $('evBeta').hidden = isRun();
+  $('viewBox').hidden = ev.views.length < 2; if (ev.views.length < 2) { S.view = 'side'; }
+  $('camBox').hidden = isRun();
+  $('dropTitle').textContent = `Choose a ${ev.name.toLowerCase()} clip`;
+  for (const [k, el] of [['camera', 'gCamera'], ['athlete', 'gAthlete'], ['clip', 'gClip']]) $(el).innerHTML = ev.guide[k].map((x) => `<li>${esc(x)}</li>`).join('');
+  document.querySelector('.pickMsg').innerHTML = `<b>Tap the ${noun()} you want to analyse.</b> Drag the slider to a moment where they are clearly visible. The app follows only this person.`;
+  $('startAn').textContent = `Analyse this ${noun()}`;
+  $('stepsHead').textContent = isRun() ? 'Step by step' : 'Key moments';
+  $('jumpPrev').textContent = isRun() ? '◀ Previous landing' : '◀ Previous key moment';
+  $('jumpNext').textContent = isRun() ? 'Next landing ▶' : 'Next key moment ▶';
+  document.title = `${ev.name} · Astro Sports and Fitness`;
+  // fresh page: back to the upload step
+  $('work').classList.remove('on'); $('report').classList.remove('on'); drop.style.display = ''; $('guide').style.display = '';
+  S.frames = []; S.pts = []; S.A = null;
+  window.scrollTo(0, 0);
+}
+function route() { const id = location.hash.slice(1); if (EVENT[id]) showEvent(id); else showHome(); }
+window.addEventListener('hashchange', route);
+$('toGuide').onclick = () => $('guide').scrollIntoView({ behavior: 'smooth' });
 
 // ---------- file ----------
 const drop = $('drop');
@@ -87,6 +144,7 @@ async function start(file) {
   $('work').classList.add('on'); $('report').classList.remove('on');
   busy(true, 'Opening video…', 0);
   if (vid.src) URL.revokeObjectURL(vid.src);
+  S.clipId = `${file.name}|${file.size}|${file.lastModified}`;
   vid.src = URL.createObjectURL(file); vx.src = vid.src; $('preview').hidden = true; $('exStatus').textContent = ''; $('readyFiles').innerHTML = ''; S.files = {};
   await waitEv(vid, 'loadedmetadata', 10000);
   S.W = vid.videoWidth; S.H = vid.videoHeight;
@@ -104,7 +162,7 @@ function enterPick() {
   stopPlay();
   $('report').classList.remove('on');
   $('viewCtrls').hidden = true; $('pickBar').hidden = false; cv.classList.add('picking');
-  $('rd').innerHTML = '<dt>Tap the runner in the video</dt><dd></dd>';
+  $('rd').innerHTML = `<dt>Tap the ${noun()} in the video</dt><dd></dd>`;
   S.target = null; $('pickHint').textContent = '';
   $('pickT').value = Math.round(Math.min(0.3, 1) * 1000);
   pickSeek();
@@ -121,7 +179,7 @@ function drawPick() {
   if (!S.target) {
     const fs = Math.max(16, Math.round(Math.min(tw, th) / 16));
     ctx.font = `700 ${fs}px "Barlow Condensed", sans-serif`;
-    const t = 'Tap the runner', w = ctx.measureText(t).width + fs;
+    const t = `Tap the ${noun()}`, w = ctx.measureText(t).width + fs;
     ctx.fillStyle = 'rgba(217,72,31,.92)'; rrect((tw - w) / 2, fs * 0.6, w, fs * 1.5, fs * 0.4);
     ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center'; ctx.fillText(t, tw / 2, fs * 1.35); ctx.textAlign = 'start';
     return;
@@ -143,11 +201,11 @@ cv.addEventListener('pointerdown', (e) => {
   const cx = (e.clientX - r.left - ox) / k, cy = (e.clientY - r.top - oy) / k;
   if (cx < 0 || cy < 0 || cx > cv.width || cy > cv.height) return;
   S.target = { x: (cx / cv.width) * S.W, y: (cy / cv.height) * S.H, t: vid.currentTime };
-  $('pickHint').textContent = 'Runner selected. Adjust the box size so it fits the runner, then press Analyse this runner.';
+  $('pickHint').textContent = `${Noun()} selected. Adjust the box size so it fits the ${noun()}, then press Analyse this ${noun()}.`;
   drawPick();
 });
 $('startAn').onclick = () => {
-  if (!S.target) { $('pickHint').textContent = 'First tap on the runner in the video above, then press Analyse this runner.'; cv.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
+  if (!S.target) { $('pickHint').textContent = `First tap on the ${noun()} in the video above, then press Analyse this ${noun()}.`; cv.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
   analyseRun(true);
 };
 $('startAll').onclick = () => { S.target = null; analyseRun(false); };
@@ -164,7 +222,7 @@ async function analyseRun(useTarget) {
   // timestamps must keep rising for the whole session, across videos
   const tsBase = S.tsBase; let last = tsBase - 1;
   // follow the chosen runner: analyse a square crop that moves with them
-  const CS = 512, crop = document.createElement('canvas'); crop.width = crop.height = CS; const cc = crop.getContext('2d');
+  const CS = 512, crop = document.createElement('canvas'); crop.width = crop.height = CS; const cc = crop.getContext('2d', { willReadFrequently: true });
   const tgt = useTarget && S.target ? S.target : null;
   const box = tgt ? { cx: tgt.x, cy: tgt.y, s: boxSide(), s0: boxSide(), bodyH: null } : null;
   // tracking starts from the tapped moment: go forward from there, then backward
@@ -172,8 +230,19 @@ async function analyseRun(useTarget) {
   const i0 = tgt ? Math.max(0, Math.min(N - 1, Math.floor(tgt.t / step))) : 0;
   for (let i = 0; i < N; i++) order.push(i);
   const res = new Array(N).fill(null);
+  // kit colours: average colour of the top (torso) and the shorts (upper thighs), sampled in the crop.
+  // A coach tells athletes apart by their kit; the tracker refuses to switch to someone dressed differently.
+  let sig0 = null;
+  const patch = (x, y) => { const d = cc.getImageData(Math.max(0, Math.round(x) - 2), Math.max(0, Math.round(y) - 2), 5, 5).data; let r = 0, g = 0, b = 0; for (let k = 0; k < d.length; k += 4) { r += d[k]; g += d[k + 1]; b += d[k + 2]; } const n = d.length / 4; return [r / n, g / n, b / n]; };
+  const kit = (L) => {
+    const P = (k) => [L[k].x * CS, L[k].y * CS], mid = (...ks) => { const ps = ks.map(P); return [ps.reduce((a, p) => a + p[0], 0) / ps.length, ps.reduce((a, p) => a + p[1], 0) / ps.length]; };
+    const t = mid(11, 12, 23, 24), sl = mid(23, 23, 25), sr = mid(24, 24, 26);
+    const a = patch(...t), b = patch(...sl), c = patch(...sr);
+    return [...a, (b[0] + c[0]) / 2, (b[1] + c[1]) / 2, (b[2] + c[2]) / 2];
+  };
+  const kitDist = (a, b) => Math.sqrt(a.reduce((s, v, k) => s + (v - b[k]) ** 2, 0) / 2);
   const runPass = async (idxs, label0, startBox, startPrev) => {
-    let bx = startBox ? { ...startBox } : null, prev = startPrev, misses = 0;
+    let bx = startBox ? { ...startBox } : null, prev = startPrev, misses = 0, sig = sig0;
     for (const i of idxs) {
       const t = Math.min(dur - 0.001, i * step + step / 2);
       await seek(t);
@@ -192,14 +261,17 @@ async function analyseRun(useTarget) {
           const q = L.map((o) => (bx ? { x: (sx + o.x * sd) / S.W, y: (sy + o.y * sd) / S.H, v: o.visibility ?? 1 } : { x: o.x, y: o.y, v: o.visibility ?? 1 }));
           const hx = ((q[23].x + q[24].x) / 2) * S.W, hy = ((q[23].y + q[24].y) / 2) * S.H;
           const ys = q.map((o) => o.y * S.H), bh = Math.max(...ys) - Math.min(...ys);
-          // same-person gate: no teleporting, no sudden change of size
+          // same-person gate: no teleporting, no sudden change of size, same kit colours
           if (prev && prevH && (Math.hypot(hx - prev[0], hy - prev[1]) > 0.9 * prevH * (1 + misses * 0.15) || bh > 1.7 * prevH || bh < 0.55 * prevH)) continue;
+          const col = bx ? kit(L) : null;
+          if (col && sig && kitDist(col, sig) > 70) continue;
           const d = prev ? Math.hypot(hx - prev[0], hy - prev[1]) : -L.reduce((a, o) => a + (o.visibility ?? 0), 0);
-          if (d < bd) { bd = d; best = { q, hx, hy, bh }; }
+          if (d < bd) { bd = d; best = { q, hx, hy, bh, col }; }
         }
         if (best) {
           p = new Float32Array(99); best.q.forEach((o, k) => { p[k * 3] = o.x; p[k * 3 + 1] = o.y; p[k * 3 + 2] = o.v; });
           prev = [best.hx, best.hy]; misses = 0;
+          if (best.col) { sig = sig ? sig.map((v, k) => 0.9 * v + 0.1 * best.col[k]) : best.col; if (!sig0) sig0 = best.col; }
           if (bx) {
             const ys = best.q.map((o) => o.y * S.H), top = Math.min(...ys), bot = Math.max(...ys);
             bx.s = Math.max(120, Math.min(Math.min(S.W, S.H), bx.s0 * 2.5, (bot - top) * 1.7));
@@ -247,17 +319,28 @@ function busy(on, txt, f) { $('busy').hidden = !on; if (txt) $('busyTxt').textCo
 // ---------- analysis & report ----------
 function recompute() {
   if (!S.pts.length) return;
-  S.A = analyze(S.frames, S.times, { W: S.W, H: S.H, view: S.view, heightCm: S.height, slow: S.slow, fps: S.fps });
+  const o = { W: S.W, H: S.H, view: S.view, heightCm: S.height, slow: S.slow, fps: S.fps, camera: S.camera };
+  S.A = isRun() ? analyze(S.frames, S.times, o) : analyzeEvent(S.event, S.frames, S.times, o);
   if (S.A.ok && S.A.pts) S.pts = S.A.pts;
   const A = S.A;
   const note = $('slowNote');
-  if (A.ok) note.textContent = S.slow === 'auto' ? (A.slowAuto ? `Detected: ${A.slowAuto === 1 ? 'real speed' : A.slowAuto + '× slowed'}` : 'Could not detect; assuming ' + (A.slow === 1 ? 'real speed' : A.slow + '×')) : '';
+  const how = { flight: 'from the flight', fps: 'from the frame rate', rhythm: 'from the step rhythm', guess: 'not detected, assumed', user: '' };
+  if (A.ok) note.textContent = S.slow !== 'auto' ? '' : isRun() ? (A.slowAuto ? `Detected: ${A.slowAuto === 1 ? 'real speed' : A.slowAuto + '× slowed'}` : 'Could not detect; assuming ' + (A.slow === 1 ? 'real speed' : A.slow + '×'))
+    : `${A.slow === 1 ? 'Real speed' : A.slow + '× slowed'} (${how[A.slowSource] || ''})`;
+  S.prev = A.ok ? previousEntry() : null;
   renderReport();
-  S.mistakes = A.ok ? buildMistakes(A) : [];
+  if (A.ok) saveHistory();
+  S.mistakes = A.ok ? (A.field ? buildFieldMistakes(A, S.event) : buildMistakes(A)) : [];
   renderMistakes();
   show(S.cur);
 }
 
+function deltaHtml(m) {
+  const d = deltaFor(m, S.prev);
+  if (!d) return '';
+  const word = d.trend === 'up' ? 'better' : d.trend === 'down' ? 'worse' : 'about the same';
+  return `<span class="delta ${d.trend}">Last time (${esc(d.date)}): ${esc(vfmt({ ...m, value: d.was }))} → now ${esc(vfmt(m))}, ${word}</span>`;
+}
 function rangeBar(m) {
   if (m.lo == null && m.hi == null) return '';
   const lo = m.lo ?? m.hi - (m.hi * 0.8 || 10), hi = m.hi ?? m.lo + (Math.abs(m.lo) * 0.8 || 10);
@@ -271,18 +354,23 @@ function renderReport() {
   const A = S.A;
   $('report').classList.add('on');
   if (!A.ok) {
-    $('headline').textContent = /walking|measured reliably/.test(A.error) ? 'Could not analyse this clip' : 'No runner found';
-    $('sub').textContent = A.error + (/tap the runner/i.test(A.error) ? '' : ' Tap the runner and try again.');
+    $('headline').textContent = /No runner|No athlete/.test(A.error) ? `No ${noun()} found` : 'Could not analyse this clip';
+    $('sub').textContent = A.error + (/tap the (runner|athlete|thrower)/i.test(A.error) ? '' : ` Tap the ${noun()} and try again.`);
     $('cards').innerHTML = ''; $('steps').innerHTML = ''; $('warn').hidden = false;
-    $('warn').innerHTML = '<button id="retryPick" class="primary">Tap the runner and try again</button>';
+    $('warn').innerHTML = `<button id="retryPick" class="primary">Tap the ${noun()} and try again</button>`;
     $('retryPick').onclick = () => { enterPick(); $('cv').scrollIntoView({ block: 'center', behavior: 'smooth' }); };
     return;
   }
   const cad = A.metrics.find((m) => m.key === 'cadence'), ct = A.metrics.find((m) => m.key === 'contact');
   const watch = A.metrics.filter((m) => m.status === 'watch');
+  if (A.field) {
+    $('headline').textContent = `${EV().name}: ${watch.length ? `${watch.length} thing${watch.length > 1 ? 's' : ''} to work on` : 'technique within typical ranges'}`;
+    $('sub').textContent = `Key moments found: ${A.moments.map((m) => m.label.toLowerCase()).join(', ')} · Beta: checked on simulated movement, not yet on measured clips`;
+  } else {
   $('headline').textContent = cad ? `${fmt(cad.value)} steps/min${ct ? ` · ${fmt(ct.value)} ms on the ground` : ''}` : 'Running form report';
   $('sub').textContent = `${A.nSteps} landings found · ${S.view === 'side' ? `side view, ${A.near === 'L' ? 'left' : 'right'} leg nearest the camera` : 'view from behind'} · ` +
     (watch.length ? `${watch.length} thing${watch.length > 1 ? 's' : ''} worth a look` : 'everything within typical ranges');
+  }
   const W = [A.warn, ...(A.warnings || [])].filter(Boolean);
   $('warn').hidden = !W.length; $('warn').innerHTML = W.map((w) => `<p style="margin:4px 0">${esc(w)}</p>`).join('');
   const order = [...A.metrics].sort((a, b) => (a.status === 'watch' ? 0 : 1) - (b.status === 'watch' ? 0 : 1));
@@ -292,7 +380,12 @@ function renderReport() {
     ${rangeBar(m)}
     <span class="r">${esc(rangeText(m))}</span>
     ${m.status === 'info' ? '' : `<span class="pill">${m.status === 'watch' ? 'Worth a look' : 'In typical range'}</span>`}
-    <span class="t">${esc(m.tip)}</span></div>`).join('');
+    <span class="t">${esc(m.tip)}</span>${m.conf ? `<span class="r">Confidence: ${m.conf}</span>` : ''}${deltaHtml(m)}</div>`).join('');
+  if (A.field) {
+    const tS = (f) => (S.times[f] || 0) / (A.slow || 1);
+    $('steps').innerHTML = `<thead><tr><th></th><th>Moment</th><th>Time</th></tr></thead><tbody>` + A.moments.map((m) => `<tr><td><button data-f="${m.frame}">Show</button></td><td>${esc(m.label)}</td><td>${fmt(tS(m.frame), 2)} s</td></tr>`).join('') + '</tbody>';
+    return;
+  }
   const side = S.view === 'side';
   const rows = A.steps.filter((r) => r.kneeStrike != null || r.contactMs != null);
   const head = side ? ['', 'Foot', 'Time', 'Contact', 'Knee at landing', 'Shin', 'Strike', 'Hip push-off'] : ['', 'Foot', 'Time', 'Contact', 'Hip drop', 'Knee inward', 'From midline'];
@@ -307,7 +400,7 @@ $('steps').addEventListener('click', (e) => { const b = e.target.closest('button
 
 $('copy').onclick = async () => {
   const A = S.A; if (!A || !A.ok) return;
-  const lines = [`${BRAND} running report${runnerName() ? ' – ' + runnerName() : ''}`, `${S.view === 'side' ? 'Side view' : 'View from behind'}, ${A.nSteps} landings`];
+  const lines = [`${BRAND} ${EV().name.toLowerCase()} report${runnerName() ? ' – ' + runnerName() : ''}`, A.field ? `Key moments: ${A.moments.map((x) => x.label.toLowerCase()).join(', ')}` : `${S.view === 'side' ? 'Side view' : 'View from behind'}, ${A.nSteps} landings`];
   for (const m of A.metrics) lines.push(`${m.label}: ${m.text || fmt(m.value, 1) + ' ' + m.unit}${m.status === 'watch' ? '  (worth a look)' : ''}`);
   try { await navigator.clipboard.writeText(lines.join('\n')); $('copied').textContent = 'Report copied.'; } catch (e) { $('copied').textContent = 'Copy is blocked here — take a screenshot instead.'; }
 };
@@ -335,10 +428,21 @@ function paint(i) {
   if (P) drawSkeleton(P, S.A, i);
   const mk = (S.mistakes || []).find((m) => m.frame === i);
   if (P && mk) { mistakeMark(P, S.A, mk); caption(mk, true, 0, tw); }
-  const rd = frameReadout(P, S.A, i);
-  $('rd').innerHTML = rd.length ? rd.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${typeof v === 'number' ? fmt(v) + '°' : esc(v)}</dd>`).join('') : '<dt>No runner found in this frame</dt><dd></dd>';
+  const rd = S.A && S.A.field ? fieldReadout(P, S.A, i) : frameReadout(P, S.A, i);
+  $('rd').innerHTML = rd.length ? rd.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${typeof v === 'number' ? fmt(v) + '°' : esc(v)}</dd>`).join('') : `<dt>No ${noun()} found in this frame</dt><dd></dd>`;
 }
 const CONN = [[11, 12], [11, 23], [12, 24], [23, 24], [11, 13], [13, 15], [12, 14], [14, 16], [23, 25], [25, 27], [27, 29], [29, 31], [27, 31], [24, 26], [26, 28], [28, 30], [30, 32], [28, 32]];
+function fieldReadout(P, A, i) {
+  if (!P || !A || !A.ok) return [];
+  const out = [];
+  const m = (A.moments || []).find((x) => x.frame === i);
+  const onL = A.contacts.L.some((c) => i >= c.s && i <= c.e), onR = A.contacts.R.some((c) => i >= c.s && i <= c.e);
+  out.push(['Moment', m ? m.label : onL && onR ? 'Both feet down' : onL ? 'Left foot on ground' : onR ? 'Right foot on ground' : 'In the air']);
+  out.push(['Left knee bend', kneeFlex(P, 'L')], ['Right knee bend', kneeFlex(P, 'R')], ['Trunk lean', trunkLean(P, A.dir)]);
+  const elb = (s) => { const g = LEGS[s]; const ax = P[g.sh * 3] - P[g.el * 3], ay = P[g.sh * 3 + 1] - P[g.el * 3 + 1], bx = P[g.wr * 3] - P[g.el * 3], by = P[g.wr * 3 + 1] - P[g.el * 3 + 1]; return 180 - Math.acos(Math.max(-1, Math.min(1, (ax * bx + ay * by) / (Math.hypot(ax, ay) * Math.hypot(bx, by) || 1)))) * 180 / Math.PI; };
+  if (EV().family === 'throw' || S.event === 'pole-vault') out.push(['Left elbow bend', elb('L')], ['Right elbow bend', elb('R')]);
+  return out;
+}
 const sideOf = (k) => (k >= 11 && k % 2 === 1 ? 'L' : k >= 11 ? 'R' : 'C');
 function drawSkeleton(P, A, i) {
   const sc = tw / S.W, X = (k) => P[k * 3] * sc, Y = (k) => P[k * 3 + 1] * sc;
@@ -348,7 +452,7 @@ function drawSkeleton(P, A, i) {
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   // far side first
   const order = [...CONN].sort((p, q) => (sideOf(p[0]) === near ? 1 : 0) - (sideOf(q[0]) === near ? 1 : 0));
-  if (A && A.ok && S.view === 'side') {
+  if (A && A.ok && S.view === 'side' && !A.field) {
     // ground lines + vertical through hip
     ctx.setLineDash([lw * 2, lw * 2]); ctx.lineWidth = Math.max(1.5, lw / 2); ctx.strokeStyle = 'rgba(255,255,255,.45)';
     const hx = (X(23) + X(24)) / 2;
@@ -378,7 +482,13 @@ function drawSkeleton(P, A, i) {
     ctx.fillStyle = fg; ctx.textBaseline = 'middle'; ctx.fillText(txt, x + fs * 0.4, y + h / 2 + 1);
   };
   const off = fs * 0.9 * (A.dir || 1);
-  if (S.view === 'side') {
+  if (A.field) {
+    tag(X(25) + fs * 0.6, Y(25) - fs * 0.7, `L knee ${fmt(kneeFlex(P, 'L'))}°`, A.near === 'L' ? '#d9481f' : '#2f7be0');
+    tag(X(26) + fs * 0.6, Y(26) + fs * 0.3, `R knee ${fmt(kneeFlex(P, 'R'))}°`, A.near === 'R' ? '#d9481f' : '#2f7be0');
+    tag((X(11) + X(12)) / 2 + off, (Y(11) + Y(12)) / 2 - fs * 2.2, `Lean ${fmt(trunkLean(P, A.dir))}°`, '#ffffff', '#15171a');
+    const mo = (A.moments || []).find((x) => Math.abs(x.frame - i) <= 1);
+    if (mo) tag(fs * 0.6, th - fs * 2.4, mo.label, '#ffd400', '#15171a');
+  } else if (S.view === 'side') {
     const g = LEGS[A.near], f = LEGS[A.near === 'L' ? 'R' : 'L'];
     const landing = A.steps.find((r) => r.kneeStrike != null && r.leg === A.near && i >= r.s && i <= Math.min(r.e, r.s + 3));
     if (!landing) tag(X(g.kn) + off, Y(g.kn) - fs * 0.7, `Knee ${fmt(kneeFlex(P, A.near))}°`, '#d9481f');
@@ -436,17 +546,52 @@ const dateStr = () => new Date().toLocaleDateString('en-IN', { day: 'numeric', m
 const isoDay = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const safeName = (s) => s.replace(/[^\p{L}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').trim();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// ---------- athlete history (this phone only): progress since last time ----------
+const HKEY = 'astro.history';
+const histKey = () => `${S.event}|${(runnerName() || '').toLowerCase()}`;
+function loadHist() { try { return JSON.parse(localStorage.getItem(HKEY) || '{}'); } catch (e) { return {}; } }
+function previousEntry() { const h = loadHist()[histKey()] || []; return h.filter((e) => e.clip !== S.clipId).slice(-1)[0] || null; }
+function saveHistory() {
+  if (!S.A || !S.A.ok || !runnerName()) return;
+  try {
+    const h = loadHist(), k = histKey(), list = (h[k] || []).filter((e) => e.clip !== S.clipId);
+    list.push({ clip: S.clipId, date: new Date().toISOString(), metrics: Object.fromEntries(S.A.metrics.filter((m) => Number.isFinite(m.value)).map((m) => [m.key, m.value])) });
+    h[k] = list.slice(-12); localStorage.setItem(HKEY, JSON.stringify(h));
+  } catch (e) {}
+}
+// distance outside the typical range (0 = inside)
+const offBy = (m, v) => (m.lo != null && v < m.lo ? m.lo - v : m.hi != null && v > m.hi ? v - m.hi : 0);
+function deltaFor(m, prev) {
+  if (!prev || !(m.key in prev.metrics) || !Number.isFinite(m.value)) return null;
+  const was = prev.metrics[m.key], d0 = offBy(m, was), d1 = offBy(m, m.value);
+  const trend = d1 < d0 - 0.5 ? 'up' : d1 > d0 + 0.5 ? 'down' : 'same';
+  return { was, trend, date: new Date(prev.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) };
+}
+
 function renderMistakes() {
   const ok = S.A && S.A.ok, L = S.mistakes || [];
   $('mkWrap').hidden = !ok; $('exportBar').hidden = !ok; $('goodWrap').hidden = !ok; $('score').hidden = !ok;
   if (!ok) return;
-  S.good = buildStrengths(S.A);
+  S.good = S.A.field ? buildFieldStrengths(S.A, S.event) : buildStrengths(S.A);
   const sc = formScore(S.A);
   $('score').textContent = sc == null ? '' : `Form score ${sc}/100`;
-  $('goodHead').textContent = `What ${runnerName() || 'the runner'} is doing well`;
+  $('goodHead').textContent = `What ${runnerName() || 'the ' + noun()} is doing well`;
   $('good').innerHTML = S.good.length ? S.good.map((g) => `<li><b>${esc(g.label)} · ${esc(g.val)}</b><span>${esc(g.line)}</span></li>`).join('')
     : '<li><b>Keep going</b><span>Nothing is in the typical range yet. Start with the top priority below.</span></li>';
   $('mkHead').textContent = L.length ? `Areas of improvement (${L.length})` : 'Areas of improvement';
+  // coach's view: one thing to work on now
+  $('focus').hidden = false;
+  if (L.length) {
+    $('fT').textContent = L[0].t;
+    $('fFix').textContent = `Cue: ${L[0].fix}`;
+    $('fDrill').textContent = `Drill: ${L[0].drill}`;
+    $('fNext').textContent = L.length > 1 ? `After that: ${L.slice(1, 3).map((x) => x.t.toLowerCase()).join(', then ')}.` : 'Fix this, then re-film to check.';
+  } else {
+    $('fT').textContent = 'Keep this technique';
+    $('fFix').textContent = 'Everything measured is within the typical range.';
+    $('fDrill').textContent = 'Keep the drills going and re-film in 3–4 weeks, or at higher intensity.';
+    $('fNext').textContent = '';
+  }
   $('mistakes').innerHTML = L.length ? L.map((m) => `<div class="mk"><img id="mkimg${m.n}" alt="Frame showing ${esc(m.t.toLowerCase())}"><div>
     <span class="n">Priority ${m.n}</span><h3>${esc(m.t)}</h3>
     <p><b>What we saw:</b> ${esc(m.saw)}</p><p><b>Why it matters:</b> ${esc(m.why)}</p>
@@ -486,7 +631,8 @@ function mistakeMark(P, A, mk) {
   const sc = tw / S.W, X = (k) => P[k * 3] * sc, Y = (k) => P[k * 3 + 1] * sc;
   const lw = Math.max(3, Math.max(tw, th) / 200), r = Math.max(tw, th) / 26;
   const row = A.steps.find((q) => mk.frame >= q.s && mk.frame <= q.e && (S.view !== 'side' || q.near)) || A.steps.find((q) => mk.frame >= q.s && mk.frame <= q.e);
-  const g = LEGS[row ? row.leg : A.near];
+  const g = LEGS[row ? row.leg : A.leg || A.near];
+  const arms = A.arm ? [LEGS[A.arm]] : [LEGS.L, LEGS.R];
   ctx.strokeStyle = '#ff3b30'; ctx.lineWidth = lw * 1.4; ctx.setLineDash([]);
   const ring = (x, y, rr = r) => { ctx.beginPath(); ctx.arc(x, y, rr, 0, 7); ctx.stroke(); };
   const line = (a, b, c, d) => { ctx.beginPath(); ctx.moveTo(a, b); ctx.lineTo(c, d); ctx.stroke(); };
@@ -494,6 +640,8 @@ function mistakeMark(P, A, mk) {
   else if (mk.j === 'foot') ring((X(g.heel) + X(g.toe)) / 2, Math.max(Y(g.heel), Y(g.toe)), r * 1.25);
   else if (mk.j === 'hip') { ring(X(g.hip), Y(g.hip)); ctx.lineWidth = lw * 2; line(X(g.hip), Y(g.hip), X(g.kn), Y(g.kn)); }
   else if (mk.j === 'hips') { ctx.lineWidth = lw * 2; line(X(23), Y(23), X(24), Y(24)); ctx.lineWidth = lw * 1.4; ring((X(23) + X(24)) / 2, (Y(23) + Y(24)) / 2, r * 1.3); }
+  else if (mk.j === 'wrist') for (const q of arms) ring(X(q.wr), Y(q.wr), r * 0.9);
+  else if (mk.j === 'elbow') for (const q of arms) ring(X(q.el), Y(q.el), r * 0.8);
   else if (mk.j === 'trunk') { ctx.lineWidth = lw * 2.4; line((X(11) + X(12)) / 2, (Y(11) + Y(12)) / 2, (X(23) + X(24)) / 2, (Y(23) + Y(24)) / 2); }
 }
 function rrect(x, y, w, h, r) { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); ctx.fill(); }
@@ -547,23 +695,23 @@ function offerFile(filename, blob, label) {
   let canBoth = false; try { canBoth = both.length === 2 && !!(navigator.canShare && navigator.canShare({ files: both })); } catch (e) {}
   if (canBoth) {
     const b = document.createElement('button'); b.className = 'primary both'; b.textContent = 'Share video + PDF together';
-    b.onclick = async () => { try { await navigator.share({ files: both, title: `${BRAND} running analysis`, text: `${BRAND} running analysis${runnerName() ? ' for ' + runnerName() : ''}` }); } catch (e) { if (e.name !== 'AbortError') exStatus('Sharing did not work here. Share the files one by one, or use Download.'); } };
+    b.onclick = async () => { try { await navigator.share({ files: both, title: `${BRAND} ${EV().name.toLowerCase()} analysis`, text: `${BRAND} ${EV().name.toLowerCase()} analysis${runnerName() ? ' for ' + runnerName() : ''}` }); } catch (e) { if (e.name !== 'AbortError') exStatus('Sharing did not work here. Share the files one by one, or use Download.'); } };
     $('readyFiles').appendChild(b);
   }
-  exStatus(canShare ? `${label} ready. Tap Share and pick WhatsApp (or Mail, Drive, Messages) and the runner.`
+  exStatus(canShare ? `${label} ready. Tap Share and pick WhatsApp (or Mail, Drive, Messages) and the ${noun()}.`
     : `${label} ready. This browser cannot open the share menu, so tap Download, then attach the file in WhatsApp (web or desktop) or Gmail. On a phone, Share goes straight to WhatsApp.`);
 }
 function loadScript(src) { return new Promise((res, rej) => { if (document.querySelector(`script[src="${src}"]`)) return res(); const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('load ' + src)); document.head.appendChild(s); }); }
 let exportLock = Promise.resolve();
 function lockButtons(on) { $('dlVideo').disabled = on; $('dlPdf').disabled = on; }
-const baseName = () => safeName(`Astro ${runnerName() || 'runner'} running analysis ${isoDay()}`);
+const baseName = () => safeName(`Astro ${runnerName() || noun()} ${EV().name.toLowerCase()} analysis ${isoDay()}`);
 
 // ---------- annotated video ----------
 async function makeEncoder(canvas) {
   const w = canvas.width, h = canvas.height;
   if ('VideoEncoder' in window && 'VideoFrame' in window) {
     try {
-      await loadScript('./vendor/mp4-muxer.js?v=20261214.2256');
+      await loadScript('./vendor/mp4-muxer.js?v=20261215.1110');
       for (const codec of ['avc1.640028', 'avc1.4d0028', 'avc1.42001f']) {
         const cfg = { codec, width: w, height: h, bitrate: 6000000, framerate: 30, avc: { format: 'avc' } };
         let sup = null; try { sup = await VideoEncoder.isConfigSupported(cfg); } catch (e) {}
@@ -619,8 +767,8 @@ $('dlVideo').onclick = async () => {
     const c2 = oc.getContext('2d');
     const enc = await makeEncoder(oc);
     const A = S.A, L = S.mistakes, cad = A.metrics.find((m) => m.key === 'cadence'), ct = A.metrics.find((m) => m.key === 'contact');
-    const stats = [cad && `${fmt(cad.value)} steps/min`, ct && `${fmt(ct.value)} ms on the ground`, `${L.length} mistake${L.length === 1 ? '' : 's'} found`].filter(Boolean).join(' · ');
-    card(c2, oc.width, oc.height, [[BRAND, 0.06, '#ff7a4d', 700], ['Running form analysis', 0.11, '#ffffff', 700, '"Barlow Condensed"'], [`${runnerName() || 'Runner'} · ${dateStr()}`, 0.05, '#c9cdd3', 500], [stats, 0.05, '#ffffff', 600]]);
+    const stats = (A.field ? [`${L.length} mistake${L.length === 1 ? '' : 's'} found`] : [cad && `${fmt(cad.value)} steps/min`, ct && `${fmt(ct.value)} ms on the ground`, `${L.length} mistake${L.length === 1 ? '' : 's'} found`]).filter(Boolean).join(' · ');
+    card(c2, oc.width, oc.height, [[BRAND, 0.06, '#ff7a4d', 700], [`${EV().name} analysis`, 0.11, '#ffffff', 700, '"Barlow Condensed"'], [`${runnerName() || Noun()} · ${dateStr()}`, 0.05, '#c9cdd3', 500], [stats, 0.05, '#ffffff', 600]]);
     await enc.add(75);
     const N = S.frames.length, base = Math.max(14, Math.round(panel ? Math.min(fw / 32, ph / 6.2) : fw / 36));
     const drawPanel = (mk) => {
@@ -673,19 +821,19 @@ $('dlPdf').onclick = async () => {
   if (!S.A || !S.A.ok) return;
   lockButtons(true); exStatus('Making PDF…');
   try {
-    await loadScript('./vendor/jspdf.umd.min.js?v=20261214.2256');
+    await loadScript('./vendor/jspdf.umd.min.js?v=20261215.1110');
     await thumbPromise.catch(() => {});
     const { jsPDF } = window.jspdf, doc = new jsPDF({ unit: 'mm', format: 'a4' });
     const A = S.A, L = S.mistakes, PW = 210, PH = 297, m = 14, OR = [217, 72, 31];
     const t = (s) => String(s).replace(/[^\x20-\x7E -ÿ–—‘’“”•]/g, '');
     doc.setFillColor(...OR); doc.rect(0, 0, PW, 30, 'F');
     doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(20); doc.text(BRAND, m, 14);
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(11); doc.text('Running form report', m, 22);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(11); doc.text(`${EV().name} technique report${A.field ? ' (Beta)' : ''}`, m, 22);
     doc.text(t(dateStr()), PW - m, 22, { align: 'right' });
     let y = 42; doc.setTextColor(20);
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.text(t(runnerName() ? `Runner: ${runnerName()}` : 'Runner'), m, y);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.text(t(runnerName() ? `${Noun()}: ${runnerName()}` : Noun()), m, y);
     y += 6; doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(95);
-    doc.text(t(`${S.view === 'side' ? 'Side view' : 'View from behind'} · ${A.nSteps} landings analysed${S.height ? ` · height ${S.height} cm` : ''}`), m, y);
+    doc.text(t(A.field ? `Side view · key moments: ${A.moments.map((x) => x.label.toLowerCase()).join(', ')}${S.height ? ` · height ${S.height} cm` : ''}` : `${S.view === 'side' ? 'Side view' : 'View from behind'} · ${A.nSteps} landings analysed${S.height ? ` · height ${S.height} cm` : ''}`), m, y);
     y += 6;
     const cad = A.metrics.find((x) => x.key === 'cadence'), ct = A.metrics.find((x) => x.key === 'contact');
     const sc = formScore(A), G = S.good || buildStrengths(A);
@@ -698,7 +846,7 @@ $('dlPdf').onclick = async () => {
     });
     y += 30;
     const heading = (s) => { if (y > PH - 40) { doc.addPage(); y = 20; } doc.setTextColor(20); doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.text(s, m, y); y += 4; doc.setDrawColor(...OR); doc.setLineWidth(0.6); doc.line(m, y, m + 20, y); y += 7; };
-    const who = runnerName() || 'The runner';
+    const who = runnerName() || `The ${noun()}`;
     const para = (txt, size = 10.5, col = [40, 40, 40], bold = false) => {
       doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(size); doc.setTextColor(...col);
       const ls = doc.splitTextToSize(t(txt), PW - 2 * m); if (y + ls.length * size * 0.42 > PH - 16) { doc.addPage(); y = 20; }
@@ -707,7 +855,19 @@ $('dlPdf').onclick = async () => {
     heading('Summary');
     const nOk = G.length, nTot = nOk + L.length;
     para(`${who} is within the typical range on ${nOk} of ${nTot} measurements.` + (L.length ? ` The main area to work on is ${L[0].t.toLowerCase()}${L[1] ? `, followed by ${L[1].t.toLowerCase()}` : ''}.` : ' No major areas to improve were found, so the focus is on keeping this form as pace and distance go up.'));
-    y += 4;
+    y += 2;
+    // coach's focus box
+    {
+      const F = L.length ? [`Today's focus: ${L[0].t}`, `Cue: ${L[0].fix}`, `Drill: ${L[0].drill}`] : ['Today\'s focus: keep this technique', 'Everything measured is within the typical range. Re-film in 3–4 weeks.'];
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
+      const ls = F.map((x, k) => { doc.setFont('helvetica', k ? 'normal' : 'bold'); doc.setFontSize(k ? 10 : 12.5); return doc.splitTextToSize(t(x), PW - 2 * m - 10); });
+      const hh = ls.reduce((a, l, k) => a + l.length * (k ? 4.4 : 5.6) + 1.5, 6);
+      if (y + hh > PH - 16) { doc.addPage(); y = 20; }
+      doc.setFillColor(...OR); doc.roundedRect(m, y, PW - 2 * m, hh, 2.5, 2.5, 'F');
+      let yy = y + 7; doc.setTextColor(255);
+      ls.forEach((l, k) => { doc.setFont('helvetica', k ? 'normal' : 'bold'); doc.setFontSize(k ? 10 : 12.5); doc.text(l, m + 5, yy); yy += l.length * (k ? 4.4 : 5.6) + 1.5; });
+      y += hh + 8;
+    }
     heading('What you are doing well');
     if (!G.length) para('Nothing is in the typical range yet. Start with priority 1 below; small changes add up quickly.');
     for (const g of G) {
@@ -741,23 +901,26 @@ $('dlPdf').onclick = async () => {
     para('Re-film in 4 weeks with the same camera position and compare the reports.', 10, OR, true);
     y += 4; heading('All measurements');
     doc.setFontSize(9); doc.setTextColor(110); doc.setFont('helvetica', 'bold');
-    const cols = [m, m + 72, m + 106, m + 152];
-    ['Measurement', 'Result', 'Typical', 'Status'].forEach((h, k) => doc.text(h, cols[k], y)); y += 7;
+    const cols = [m, m + 66, m + 96, m + 130, m + 160];
+    ['Measurement', 'Result', 'Typical', 'Last time', 'Status'].forEach((h, k) => doc.text(h, cols[k], y)); y += 7;
     for (const x of A.metrics) {
       if (y > PH - 20) { doc.addPage(); y = 20; }
       doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(30);
-      doc.text(t(x.label), cols[0], y); doc.text(t(vfmt(x)), cols[1], y); doc.setTextColor(95); doc.text(t(rangeText(x).replace(/^Typical /, '')), cols[2], y);
-      if (x.status === 'watch') { doc.setTextColor(...OR); doc.setFont('helvetica', 'bold'); doc.text('Worth a look', cols[3], y); }
-      else { doc.setTextColor(95); doc.text(x.status === 'info' ? '' : 'In range', cols[3], y); }
+      doc.text(doc.splitTextToSize(t(x.label), 62)[0], cols[0], y); doc.text(t(vfmt(x)), cols[1], y); doc.setTextColor(95); doc.text(t(rangeText(x).replace(/^Typical /, '')), cols[2], y);
+      const dl = deltaFor(x, S.prev); if (dl) { doc.setTextColor(...(dl.trend === 'up' ? [31, 138, 76] : dl.trend === 'down' ? OR : [95, 95, 95])); doc.text(t(`${vfmt({ ...x, value: dl.was })} ${dl.trend === 'up' ? '(better now)' : dl.trend === 'down' ? '(worse now)' : ''}`), cols[3], y); }
+      if (x.status === 'watch') { doc.setTextColor(...OR); doc.setFont('helvetica', 'bold'); doc.text('Worth a look', cols[4], y); }
+      else { doc.setTextColor(95); doc.text(x.status === 'info' ? '' : 'In range', cols[4], y); }
       doc.setDrawColor(235); doc.line(m, y + 2.5, PW - m, y + 2.5); y += 7.5;
     }
     y += 6; if (y > PH - 70) { doc.addPage(); y = 20; }
     heading('Coach notes');
+    const notes = $('coachNotes').value.trim();
+    if (notes) para(notes, 10.5, [30, 30, 30]);
     doc.setDrawColor(200); doc.setLineWidth(0.2);
-    for (let k = 0; k < 5; k++) { doc.line(m, y + 3, PW - m, y + 3); y += 9; }
+    for (let k = 0; k < (notes ? 2 : 5); k++) { doc.line(m, y + 3, PW - m, y + 3); y += 9; }
     y += 4; if (y > PH - 24) { doc.addPage(); y = 20; }
     doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(120);
-    doc.text(doc.splitTextToSize('Measured from a single phone video in 2D, so angles are estimates. Ranges are typical values for recreational runners, not medical limits. See a physiotherapist about any pain.', PW - 2 * m), m, y);
+    doc.text(doc.splitTextToSize(`Measured from a single phone video in 2D, so angles are estimates. ${A.field ? 'Beta: release, take-off and clearance values are worked out from the athlete\'s body (the implement, bar and hurdle are not tracked). ' : ''}Ranges are typical adult technique targets (juniors usually sit at the easier end), not medical limits. See a physiotherapist about any pain.`, PW - 2 * m), m, y);
     const np = doc.getNumberOfPages();
     for (let k = 1; k <= np; k++) { doc.setPage(k); doc.setFontSize(8); doc.setTextColor(140); doc.text(`${BRAND} · page ${k} of ${np}`, PW - m, PH - 8, { align: 'right' }); }
     offerFile(`${baseName()}.pdf`, doc.output('blob'), 'PDF report');
@@ -768,7 +931,7 @@ $('dlPdf').onclick = async () => {
 $('scrub').oninput =() => { stopPlay(); show(+$('scrub').value); };
 $('prev').onclick = () => { stopPlay(); show(S.cur - 1); };
 $('next').onclick = () => { stopPlay(); show(S.cur + 1); };
-const landings = () => (S.A && S.A.ok ? S.A.strikes.map((c) => c.s) : []);
+const landings = () => (S.A && S.A.ok ? (S.A.field ? S.A.moments.map((m) => m.frame) : S.A.strikes.map((c) => c.s)) : []);
 $('jumpNext').onclick = () => { stopPlay(); const n = landings().find((s) => s > S.cur); if (n != null) show(n); };
 $('jumpPrev').onclick = () => { stopPlay(); const n = landings().filter((s) => s < S.cur).pop(); if (n != null) show(n); };
 document.addEventListener('keydown', (e) => {
@@ -796,4 +959,6 @@ $('play').onclick = async () => {
   loop();
 };
 $('rate').onchange = () => { vid.playbackRate = +$('rate').value; };
+renderTiles();
+route();
 }

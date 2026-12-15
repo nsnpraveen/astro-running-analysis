@@ -130,3 +130,30 @@ td button{min-height:36px;padding:0 10px}
 .btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;background:#2a2d33;border:1px solid #3a3e46;color:#fff;font-weight:600;text-decoration:none}
 #preview{grid-column:1/-1;width:100%;max-height:60vh;border-radius:10px;background:#000}
 @media(max-width:700px){.export{grid-template-columns:minmax(0,1fr)}}
+
+#home{padding-block:24px 40px}
+.homeH{font-size:clamp(32px,5vw,46px);margin:8px 0}
+.homeP{color:var(--mute);max-width:70ch;margin:0 0 18px}
+.homeNote{color:var(--mute);font-size:14px;max-width:80ch;margin-top:18px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:12px}
+.tile{display:grid;gap:6px;align-content:start;padding:16px;border-radius:16px;background:var(--card);color:var(--ink);text-decoration:none;border:2px solid transparent;position:relative;min-height:160px}
+.tile:hover,.tile:focus-visible{border-color:var(--track);outline:none}
+.tile svg{width:64px;height:64px}
+.tile b{font:700 26px/1.05 "Barlow Condensed",sans-serif}
+.tile span{color:var(--mute);font-size:14px}
+.beta{display:inline-block;font-size:12px;font-weight:700;background:var(--ink);color:var(--bg);border-radius:99px;padding:2px 10px;vertical-align:middle}
+.tile .beta{position:absolute;top:12px;right:12px;color:var(--bg)}
+#evbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding-block:14px 0}
+#evbar a{color:var(--track);font-weight:600;text-decoration:none;min-height:44px;display:inline-flex;align-items:center}
+#evbar h2{font-size:34px}
+.moment{display:inline-block;margin:2px 6px 2px 0}
+
+.focus{margin:18px 0 6px;padding:18px 20px;border-radius:16px;background:var(--track);color:#fff}
+.focus .flabel{font-size:14px;font-weight:700;background:rgba(0,0,0,.2);padding:3px 10px;border-radius:99px}
+.focus h3{font-size:34px;margin:10px 0 6px}
+.focus p{margin:4px 0;max-width:75ch}
+.focus .fnext{opacity:.9;font-size:15px}
+.notes{grid-column:1/-1;display:grid;gap:6px;color:#c9cdd3;font-size:14px}
+.notes textarea{font:inherit;font-size:16px;border-radius:10px;border:1px solid #3a3e46;background:#1f2228;color:#fff;padding:10px}
+.delta{font-size:14px;font-weight:600}
+.delta.up{color:#1f8a4c}.delta.down{color:var(--track)}

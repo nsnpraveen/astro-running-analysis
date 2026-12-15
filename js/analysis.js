@@ -31,7 +31,7 @@ export function pct(a, q) {
   if (!b.length) return NaN;
   return b[Math.min(b.length - 1, Math.max(0, Math.round(q * (b.length - 1))))];
 }
-const mad = (a) => { const m = median(a); return 1.4826 * median(a.map((v) => Math.abs(v - m))); };
+export const mad = (a) => { const m = median(a); return 1.4826 * median(a.map((v) => Math.abs(v - m))); };
 
 // ---------- signal processing ----------
 // 2nd-order Butterworth low-pass, zero phase (forward-backward), reflect-padded.
@@ -120,7 +120,7 @@ export function cleanFrames(frames, W, H, maxGap = 4) {
 }
 
 // Filter every coordinate per contiguous segment. fcNorm: cutoff / per-frame sampling rate.
-function filterSeries(C, fcNorm) {
+export function filterSeries(C, fcNorm) {
   const out = { X: [], Y: [], V: C.V, n: C.n };
   for (const key of ['X', 'Y']) for (let k = 0; k < 33; k++) {
     const S = C[key][k], o = new Array(C.n).fill(NaN);
@@ -138,7 +138,7 @@ function filterSeries(C, fcNorm) {
   return out;
 }
 // series -> per-frame Float32Array(99) (x, y, visibility) or null if the core joints are missing
-function toPts(C) {
+export function toPts(C) {
   const core = [11, 12, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32];
   const out = new Array(C.n).fill(null);
   for (let i = 0; i < C.n; i++) {
@@ -156,7 +156,7 @@ export function smoothFrames(frames, W, H, win = 1) {
   const S = { X: C.X.map((s) => movingAvgNaN(s, win)), Y: C.Y.map((s) => movingAvgNaN(s, win)), V: C.V, n: C.n };
   return toPts(S);
 }
-function movingAvgNaN(x, w) { return x.map((v, i) => { if (!Number.isFinite(v)) return NaN; let s = 0, c = 0; for (let j = Math.max(0, i - w); j <= Math.min(x.length - 1, i + w); j++) if (Number.isFinite(x[j])) { s += x[j]; c++; } return s / c; }); }
+export function movingAvgNaN(x, w) { return x.map((v, i) => { if (!Number.isFinite(v)) return NaN; let s = 0, c = 0; for (let j = Math.max(0, i - w); j <= Math.min(x.length - 1, i + w); j++) if (Number.isFinite(x[j])) { s += x[j]; c++; } return s / c; }); }
 
 const X = (P, k) => P[k * 3];
 const Y = (P, k) => P[k * 3 + 1];
@@ -229,7 +229,7 @@ export function poseAt(pts, fi) {
   for (let k = 0; k < 99; k++) o[k] = a[k] + (b[k] - a[k]) * u;
   return o;
 }
-const timeAt = (times, fi) => { const i = Math.floor(fi), u = fi - i; return i + 1 < times.length ? times[i] + (times[i + 1] - times[i]) * u : times[i]; };
+export const timeAt = (times, fi) => { const i = Math.floor(fi), u = fi - i; return i + 1 < times.length ? times[i] + (times[i + 1] - times[i]) * u : times[i]; };
 
 // ---------- step rhythm ----------
 // Step period (in frames) from the hip's vertical bounce, which repeats once per step.
@@ -260,7 +260,7 @@ export function stepPeriodFrames(y) {
 // ---------- foot contacts ----------
 // Hysteresis: a contact starts below tol and ends above 2*tol; contacts shorter than minLen frames are
 // dropped and gaps shorter than minGap frames are closed. Landing and toe-off are refined between frames.
-function detectContactsH(h, tol, leg, pts, minLen, minGap, win) {
+export function detectContactsH(h, tol, leg, pts, minLen, minGap, win) {
   const n = h.length;
   const on = new Array(n).fill(false);
   let state = false;

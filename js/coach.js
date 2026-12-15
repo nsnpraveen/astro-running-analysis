@@ -67,3 +67,20 @@ export function formScore(A) {
   const r = A.metrics.filter((m) => m.status === 'ok' || m.status === 'watch');
   return r.length ? Math.round((r.filter((m) => m.status === 'ok').length / r.length) * 100) : null;
 }
+
+// ---------- field events, sprint start and hurdles ----------
+import { fieldMistake, fieldGood } from './events.js?v=20261215.1110';
+const sevOf = (m) => { const r = m.hi != null && m.lo != null ? m.hi - m.lo : Math.abs(m.hi ?? m.lo) || 10; return m.side === 'hi' ? (m.value - m.hi) / r : (m.lo - m.value) / r; };
+export function buildFieldMistakes(A, eventId) {
+  const L = [];
+  for (const m of A.metrics.filter((x) => x.status === 'watch')) {
+    const c = fieldMistake(eventId, m);
+    if (c && m.frame != null) L.push({ ...c, key: m.key, metrics: [m], frame: m.frame, sev: sevOf(m) });
+  }
+  L.sort((a, b) => b.sev - a.sev);
+  L.forEach((o, i) => { o.n = i + 1; o.saw = o.metrics.map((m) => `${m.label} ${vfmt(m)} (${rangeText(m).toLowerCase()})`).join('; '); });
+  return L;
+}
+export function buildFieldStrengths(A, eventId) {
+  return A.metrics.map((m) => ({ m, g: fieldGood(eventId, m) })).filter((x) => x.g).map(({ m, g }) => ({ label: m.label, val: vfmt(m), line: g }));
+}

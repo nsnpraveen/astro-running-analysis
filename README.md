@@ -1,6 +1,10 @@
 # Astro Sports and Fitness – Running form analysis
 
-A website that analyses a slow-motion running video right in the phone's browser (iPhone and Android). No app install, no server, no account. Videos never leave the device.
+A website that analyses slow-motion track and field videos right in the phone's browser (iPhone and Android). No app install, no server, no account. Videos never leave the device.
+
+**Events:** Running, Sprint start, Hurdles, Long jump, Triple jump, High jump, Pole vault, Shot put, Discus, Javelin. Pick an event on the home screen; each has its own filming guide, key moments, measurements, mistakes with cues and drills, and a video and PDF to share. Events other than running are Beta: they reuse the benchmarked building blocks but have not yet been checked against measured clips.
+
+**Built for coaches:** the report leads with *Today's focus* (one thing to fix, with a cue and a drill), shows *what the athlete is doing well*, tracks *progress since last time* per athlete and event on the phone, and adds the coach's notes to the PDF.
 
 **Live:** https://nsnpraveen.github.io/astro-running-analysis/
 
@@ -20,6 +24,14 @@ A website that analyses a slow-motion running video right in the phone's browser
 4. **Foot contacts**: foot height above its ground line with a noise-adaptive threshold and hysteresis; landing and toe-off are refined between frames (linear descent before landing, accelerating lift at toe-off).
 5. **Metrics** at the exact event times; scale from the runner's own body chain (ankle + shank + thigh + trunk = 0.818 x height); typical ranges scaled to the runner's height; confidence from landmark noise, number of steps and frame rate.
 
+## Field events (`js/field.js`)
+
+- **Jumps and hurdles:** take-off is the ground contact before the longest flight; landing is the contact after. Triple jump uses the three longest consecutive flights (hop, step, jump).
+- **Throws:** release is the peak speed of the throwing hand; the block is the last front-foot touchdown before release. The implement itself is not tracked.
+- **Sprint start:** "set" is the still position before the hips move; block exit is when the front foot leaves; then the first touchdowns.
+- **Slow motion:** user setting; files at 50 fps or more are real time; for jumps, the flight parabola gives it (gravity 9.81 m/s²); otherwise normal speed is assumed and timings get lower confidence.
+- **Camera:** "Followed the athlete" keeps joint angles and timings but drops speeds, travel angles and distances. A front/back view at the key moment is refused.
+
 ## Accuracy
 
 `bench/` simulates side-view runners with known answers (height 150–195 cm with varied leg length, cadence 152–190, contact 190–330 ms, treadmill and overground, four capture setups, landmark jitter 0–3% of leg length, dropped frames and outlier points) and measures the app's error. Latest results: [bench/RESULTS.md](bench/RESULTS.md).
@@ -34,6 +46,8 @@ This measures the maths, not the pose model. Published studies of the same model
 | `js/app.js` | UI: video, tap the runner, tracking, viewer, report, video and PDF export |
 | `js/analysis.js` | Gait maths (pure, tested) |
 | `js/coach.js` | Mistakes, strengths, fixes, drills, form score (pure, tested) |
+| `js/events.js` | The ten events: filming guides, measurements, typical ranges, mistakes, cues, drills |
+| `js/field.js` | Key moments and measurements for jumps, throws, hurdles and sprint start (pure, tested) |
 | `vendor/` | MediaPipe Tasks Vision runtime (Apache 2.0), jsPDF (MIT), mp4-muxer (MIT) |
 | `models/pose_landmarker_full.task` | MediaPipe Pose Landmarker (full) model (Apache 2.0) |
 | `bench/` | Synthetic runner simulator, benchmark, regression gate, results |
