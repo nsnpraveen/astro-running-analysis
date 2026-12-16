@@ -54,10 +54,10 @@ test('whole frame analysis works without tapping', async ({ page }) => {
   await expect(page.locator('#headline')).toContainText('steps/min');
 });
 
-test('home page lists all ten events', async ({ page }) => {
+test('home page lists every event', async ({ page }) => {
   await page.goto('/index.html');
-  await expect(page.locator('.tile')).toHaveCount(19);
-  await expect(page.locator('.groupH')).toHaveCount(5);
+  await expect(page.locator('.tile')).toHaveCount(21);
+  await expect(page.locator('.groupH')).toHaveCount(6);
   await page.locator('.tile', { hasText: 'Shot put' }).click();
   await expect(page.locator('#evTitle')).toHaveText('Shot put');
   await expect(page.locator('#gCamera li').first()).toBeVisible();
@@ -65,7 +65,7 @@ test('home page lists all ten events', async ({ page }) => {
   await expect(page.locator('#home')).toBeVisible();
 });
 
-for (const id of ['sprint-start', 'hurdles', 'long-jump', 'triple-jump', 'high-jump', 'pole-vault', 'shot-put', 'discus', 'javelin', '100m', 'steeple', 'hammer', 'explosive', 'weights']) {
+for (const id of ['sprint-start', 'hurdles', 'long-jump', 'triple-jump', 'high-jump', 'pole-vault', 'shot-put', 'discus', 'javelin', '100m', 'steeple', 'hammer', 'explosive', 'weights', 'cricket-bat', 'cricket-bowl']) {
   test(`${id}: analysis gives a report or a clear message`, async ({ page }) => {
     await page.goto(`/index.html#${id}`);
     await page.fill('#height', '172');
@@ -81,3 +81,15 @@ for (const id of ['sprint-start', 'hurdles', 'long-jump', 'triple-jump', 'high-j
     }
   });
 }
+
+test('cricket: shot and delivery types, batter / bowler wording', async ({ page }) => {
+  await page.goto('/index.html');
+  await page.locator('.tile', { hasText: 'Cricket batting' }).click();
+  await expect(page.locator('#evTitle')).toHaveText('Cricket batting');
+  await expect(page.locator('#exercise option')).toHaveText(['Front-foot drive', 'Forward defence', 'Back-foot shot']);
+  await expect(page.locator('#startAn')).toHaveText('Analyse this batter');
+  await expect(page.locator('#gCamera li').first()).toContainText('Side-on to the pitch');
+  await page.goto('/index.html#cricket-bowl');
+  await expect(page.locator('#exercise option')).toHaveText(['Fast / medium pace', 'Spin']);
+  await expect(page.locator('#startAn')).toHaveText('Analyse this bowler');
+});

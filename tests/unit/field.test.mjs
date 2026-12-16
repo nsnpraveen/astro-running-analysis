@@ -8,7 +8,7 @@ import { rng, makeScenario, simulate } from '../../bench/synth.mjs';
 const clip = (seed, over) => { const r = rng(seed); let sc, sim; do { sc = makeScenario(r, { noise: 0.01, ...over }); sim = simulate(sc, r); } while (!sim.valid); return { sc, sim }; };
 
 test('every event has a guide and complete metric specs', () => {
-  assert.equal(EVENTS.length, 19);
+  assert.equal(EVENTS.length, 21);
   for (const e of EVENTS) {
     assert.ok(e.guide.camera.length && e.guide.athlete.length && e.guide.clip.length, e.id);
     assert.ok(e.group && e.name && e.blurb, e.id);

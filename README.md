@@ -1,6 +1,6 @@
 # Astro Sports and Fitness – Running form analysis
 
-A website that analyses slow-motion track and field videos right in the phone's browser (iPhone and Android). No app install, no server, no account. Videos never leave the device.
+A website that analyses slow-motion track and field and cricket videos right in the phone's browser (iPhone and Android). No app install, no server, no account. Videos never leave the device.
 
 **Events (19):**
 - *Sprints and running:* Running (general), 100 m, 200 m, 400 m, 800 m, 5000 / 10000 m (each with its own race-pace targets), Sprint start
@@ -38,9 +38,17 @@ A website that analyses slow-motion track and field videos right in the phone's 
 - **Slow motion:** user setting; files at 50 fps or more are real time; for jumps, the flight parabola gives it (gravity 9.81 m/s²); otherwise normal speed is assumed and timings get lower confidence.
 - **Camera:** "Followed the athlete" keeps joint angles and timings but drops speeds, travel angles and distances. A front/back view at the key moment is refused.
 
+## Cricket (`js/cricket.js`)
+
+Filmed side-on to the pitch (from square leg or point, level with the crease).
+
+- **Batting** (front-foot drive, forward defence, back-foot shot): the bowler's side is where the face points in the stance; the front foot is the one nearer the bowler. The stride is the moving foot's largest move; contact is the fastest-hands moment (drive, back-foot) or the end of the forward push (defence), refined to a sub-frame time. Measures stance width and knee bend, backlift, stride, front/back knee at contact, head over the foot, trunk lean, and (defence) hands vs. the front pad.
+- **Bowling** (pace, spin): release is the fastest bowling hand while above the shoulder (sub-frame peak fit); front-foot contact is the last foot landing before release; back-foot contact is the other foot's landing before that. Measures delivery stride, front knee at landing and release and how much it gives, release point (arm from vertical), trunk at release, release height and run-up speed.
+- The ball and bat are not tracked, so the release point angle is marked Low confidence. Elbow legality is not judged: 2D video cannot measure it reliably.
+
 ## Accuracy
 
-`bench/` simulates side-view runners with known answers (height 150–195 cm with varied leg length, cadence 152–190, contact 190–330 ms, treadmill and overground, four capture setups, landmark jitter 0–3% of leg length, dropped frames and outlier points) and measures the app's error. Latest results: [bench/RESULTS.md](bench/RESULTS.md).
+`bench/` simulates side-view runners with known answers (height 150–195 cm with varied leg length, cadence 152–190, contact 190–330 ms, treadmill and overground, four capture setups, landmark jitter 0–3% of leg length, dropped frames and outlier points) and measures the app's error. Latest results: [bench/RESULTS.md](bench/RESULTS.md). Cricket has its own simulated batters and bowlers (`bench/cricket-synth.mjs`, results in [bench/CRICKET.md](bench/CRICKET.md)).
 
 This measures the maths, not the pose model. Published studies of the same model (BlazePose) report joint angles within about 2–3° of hand-measured or lab values for side-view running video in good conditions.
 
@@ -52,8 +60,9 @@ This measures the maths, not the pose model. Published studies of the same model
 | `js/app.js` | UI: video, tap the runner, tracking, viewer, report, video and PDF export |
 | `js/analysis.js` | Gait maths (pure, tested) |
 | `js/coach.js` | Mistakes, strengths, fixes, drills, form score (pure, tested) |
-| `js/events.js` | The ten events: filming guides, measurements, typical ranges, mistakes, cues, drills |
-| `js/field.js` | Key moments and measurements for jumps, throws, hurdles and sprint start (pure, tested) |
+| `js/events.js`, `js/events-cricket.js` | All 21 events: filming guides, measurements, typical ranges, mistakes, cues, drills |
+| `js/field.js` | Key moments and measurements for jumps, throws, hurdles, sprint start and training (pure, tested) |
+| `js/cricket.js` | Batting and bowling key moments and measurements (pure, tested) |
 | `vendor/` | MediaPipe Tasks Vision runtime (Apache 2.0), jsPDF (MIT), mp4-muxer (MIT) |
 | `models/pose_landmarker_full.task` | MediaPipe Pose Landmarker (full) model (Apache 2.0) |
 | `bench/` | Synthetic runner simulator, benchmark, regression gate, results |

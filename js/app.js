@@ -1,13 +1,13 @@
 // Astro Sports and Fitness – track and field technique analysis (UI, viewer, exports).
 // Pure maths: analysis.js (running) and field.js (other events); coaching text: coach.js and events.js.
-import { smoothFrames, analyze, frameReadout, LEGS, kneeFlex, trunkLean, thighAngle, kneeInward, pelvisTilt } from './analysis.js?v=20261215.1128';
-import { fmt, vfmt, digitsFor, rangeText, buildMistakes, buildStrengths, formScore, buildFieldMistakes, buildFieldStrengths } from './coach.js?v=20261215.1128';
-import { EVENTS, EVENT, GROUPS } from './events.js?v=20261215.1128';
-import { analyzeEvent } from './field.js?v=20261215.1128';
+import { smoothFrames, analyze, frameReadout, LEGS, kneeFlex, trunkLean, thighAngle, kneeInward, pelvisTilt } from './analysis.js?v=20261216.0955';
+import { fmt, vfmt, digitsFor, rangeText, buildMistakes, buildStrengths, formScore, buildFieldMistakes, buildFieldStrengths } from './coach.js?v=20261216.0955';
+import { EVENTS, EVENT, GROUPS } from './events.js?v=20261216.0955';
+import { analyzeEvent } from './field.js?v=20261216.0955';
 {
 const $ = (id) => document.getElementById(id);
 // ---------- version check: GitHub Pages and browsers cache files for a while ----------
-const APP_VERSION = '20261215.1128';
+const APP_VERSION = '20261216.0955';
 $('ver').textContent = `Astro Sports and Fitness · version ${APP_VERSION}`;
 async function checkUpdate() {
   try {
@@ -28,7 +28,7 @@ const EV = () => EVENT[S.event];
 const isRun = () => EV().family === 'run' && S.event !== 'sprint-start';
 const exName = () => { const e = EV().exercises; return e ? (e.find((x) => x.id === S.exercise) || e[0]).name : ''; };
 const evTitle = () => EV().name + (EV().exercises ? ` – ${exName()}` : '');
-const noun = () => (isRun() ? 'runner' : 'athlete');
+const noun = () => (isRun() ? 'runner' : S.event === 'cricket-bat' ? 'batter' : S.event === 'cricket-bowl' ? 'bowler' : 'athlete');
 const Noun = () => (isRun() ? 'Runner' : 'Athlete');
 let landmarker = null, enginePromise = null;
 const MAXF = 600;
@@ -40,7 +40,7 @@ try { const h = +localStorage.getItem('gait.height'); if (h) { S.height = h; $('
 // ---------- engine ----------
 async function loadEngine() {
   const eng = $('engine');
-  const { FilesetResolver, PoseLandmarker } = await import('../vendor/mediapipe/vision_bundle.mjs?v=20261215.1128');
+  const { FilesetResolver, PoseLandmarker } = await import('../vendor/mediapipe/vision_bundle.mjs?v=20261216.0955');
   const r = await fetch('./models/pose_landmarker_full.task');
   if (!r.ok) throw new Error('model ' + r.status);
   const total = +r.headers.get('content-length') || 9398198;
@@ -81,6 +81,8 @@ const ICON = {
   explosive: '<circle cx="32" cy="8" r="6"/><path d="M32 16 L32 34 L24 44 L28 52 M32 34 L40 44 L36 52 M32 20 L20 10 M32 20 L44 10"/><path d="M8 62 H56" class="g"/>',
   weights: '<circle cx="32" cy="14" r="6"/><path d="M32 22 L32 38 L22 46 L24 60 M32 38 L42 46 L40 60 M10 26 H54 M32 26 L32 22"/><path d="M10 18 V34 M54 18 V34" class="g"/>',
 };
+ICON['cricket-bat'] = '<circle cx="22" cy="12" r="6"/><path d="M22 20 L24 38 L14 58 M24 38 L34 58 M22 24 L34 30 L40 26"/><path d="M40 26 L56 8" stroke-width="6"/><circle cx="50" cy="44" r="4" class="f"/>';
+ICON['cricket-bowl'] = '<circle cx="30" cy="12" r="6"/><path d="M30 20 L30 38 L18 58 M30 38 L46 56 M30 24 L18 34 M30 24 L42 6"/><circle cx="46" cy="5" r="4" class="f"/><path d="M54 30 V58 M58 30 V58" class="g"/>';
 for (const id of ['100m', '200m', '400m', '800m', 'distance']) ICON[id] = ICON.running;
 ICON.steeple = ICON.hurdles;
 const tileSvg = (id) => `<svg viewBox="0 0 64 64" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" style="color:var(--track)">${ICON[id]}</g></svg>`;
@@ -452,7 +454,7 @@ function fieldReadout(P, A, i) {
   out.push(['Moment', m ? m.label : onL && onR ? 'Both feet down' : onL ? 'Left foot on ground' : onR ? 'Right foot on ground' : 'In the air']);
   out.push(['Left knee bend', kneeFlex(P, 'L')], ['Right knee bend', kneeFlex(P, 'R')], ['Trunk lean', trunkLean(P, A.dir)]);
   const elb = (s) => { const g = LEGS[s]; const ax = P[g.sh * 3] - P[g.el * 3], ay = P[g.sh * 3 + 1] - P[g.el * 3 + 1], bx = P[g.wr * 3] - P[g.el * 3], by = P[g.wr * 3 + 1] - P[g.el * 3 + 1]; return 180 - Math.acos(Math.max(-1, Math.min(1, (ax * bx + ay * by) / (Math.hypot(ax, ay) * Math.hypot(bx, by) || 1)))) * 180 / Math.PI; };
-  if (EV().family === 'throw' || S.event === 'pole-vault') out.push(['Left elbow bend', elb('L')], ['Right elbow bend', elb('R')]);
+  if (EV().family === 'throw' || EV().family === 'cricket' || S.event === 'pole-vault') out.push(['Left elbow bend', elb('L')], ['Right elbow bend', elb('R')]);
   return out;
 }
 const sideOf = (k) => (k >= 11 && k % 2 === 1 ? 'L' : k >= 11 ? 'R' : 'C');
@@ -654,6 +656,8 @@ function mistakeMark(P, A, mk) {
   else if (mk.j === 'hips') { ctx.lineWidth = lw * 2; line(X(23), Y(23), X(24), Y(24)); ctx.lineWidth = lw * 1.4; ring((X(23) + X(24)) / 2, (Y(23) + Y(24)) / 2, r * 1.3); }
   else if (mk.j === 'wrist') for (const q of arms) ring(X(q.wr), Y(q.wr), r * 0.9);
   else if (mk.j === 'elbow') for (const q of arms) ring(X(q.el), Y(q.el), r * 0.8);
+  else if (mk.j === 'head') ring(X(0), Y(0), r * 0.9);
+  else if (mk.j === 'arm') { const q = LEGS[A.arm || 'R']; ctx.lineWidth = lw * 2.4; line(X(q.sh), Y(q.sh), X(q.wr), Y(q.wr)); ring(X(q.wr), Y(q.wr), r * 0.7); }
   else if (mk.j === 'trunk') { ctx.lineWidth = lw * 2.4; line((X(11) + X(12)) / 2, (Y(11) + Y(12)) / 2, (X(23) + X(24)) / 2, (Y(23) + Y(24)) / 2); }
 }
 function rrect(x, y, w, h, r) { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); ctx.fill(); }
@@ -723,7 +727,7 @@ async function makeEncoder(canvas) {
   const w = canvas.width, h = canvas.height;
   if ('VideoEncoder' in window && 'VideoFrame' in window) {
     try {
-      await loadScript('./vendor/mp4-muxer.js?v=20261215.1128');
+      await loadScript('./vendor/mp4-muxer.js?v=20261216.0955');
       for (const codec of ['avc1.640028', 'avc1.4d0028', 'avc1.42001f']) {
         const cfg = { codec, width: w, height: h, bitrate: 6000000, framerate: 30, avc: { format: 'avc' } };
         let sup = null; try { sup = await VideoEncoder.isConfigSupported(cfg); } catch (e) {}
@@ -833,7 +837,7 @@ $('dlPdf').onclick = async () => {
   if (!S.A || !S.A.ok) return;
   lockButtons(true); exStatus('Making PDF…');
   try {
-    await loadScript('./vendor/jspdf.umd.min.js?v=20261215.1128');
+    await loadScript('./vendor/jspdf.umd.min.js?v=20261216.0955');
     await thumbPromise.catch(() => {});
     const { jsPDF } = window.jspdf, doc = new jsPDF({ unit: 'mm', format: 'a4' });
     const A = S.A, L = S.mistakes, PW = 210, PH = 297, m = 14, OR = [217, 72, 31];

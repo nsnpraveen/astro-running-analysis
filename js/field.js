@@ -13,8 +13,9 @@
 import {
   cleanFrames, filterSeries, toPts, detectContactsH, LEGS, kneeFlex, thighAngle, shinAngle, trunkLean, midHip,
   ang3, poseAt, timeAt, median, pct, mad, movingAvgNaN, stepPeriodFrames, SHOULDER_HEIGHT,
-} from './analysis.js?v=20261215.1128';
-import { EVENT, specsFor } from './events.js?v=20261215.1128';
+} from './analysis.js?v=20261216.0955';
+import { EVENT, specsFor } from './events.js?v=20261216.0955';
+import { CRICKET_ANALYSERS } from './cricket.js?v=20261216.0955';
 
 const DEG = 180 / Math.PI;
 const X = (P, k) => P[k * 3], Y = (P, k) => P[k * 3 + 1], Vv = (P, k) => P[k * 3 + 2];
@@ -535,6 +536,7 @@ ANALYSERS.hammer = (F) => {
 };
 ANALYSERS.discus = throwAnalyser('discus');
 ANALYSERS.javelin = throwAnalyser('javelin');
+Object.assign(ANALYSERS, CRICKET_ANALYSERS);
 
 // ---------- public: analyse one clip for an event ----------
 export function analyzeEvent(eventId, frames, times, opts) {
@@ -547,7 +549,8 @@ export function analyzeEvent(eventId, frames, times, opts) {
   const out = ANALYSERS[eventId](F, opts);
   if (out.error) return { ok: false, event: eventId, error: out.error };
   const near = []; for (const m of out.moments) for (let d = -4; d <= 4; d++) near.push(F.widthAt(m.frame + d));
-  if (ev.family !== 'lift' && median(near) > 0.3) return { ok: false, event: eventId, error: 'At the key moment this looks like a front or back view. These measurements need a side view: film at right angles to the athlete\'s path.' };
+  // cricket is filmed side-on to the pitch, which shows the batter's chest: those analysers check the view themselves
+  if (ev.family !== 'lift' && ev.family !== 'cricket' && median(near) > 0.3) return { ok: false, event: eventId, error: 'At the key moment this looks like a front or back view. These measurements need a side view: film at right angles to the athlete\'s path.' };
   res.moments = out.moments.filter((m) => m.frame != null).sort((a, b) => a.frame - b.frame);
   if (out.throwDir) res.dir = out.throwDir;
   res.leg = out.leg || F.near; res.arm = out.arm || null;
@@ -571,6 +574,7 @@ export function analyzeEvent(eventId, frames, times, opts) {
     if (/contact|Speed|approach|takeoffAngle|relAngle|height|rsi|Time/.test(m.key) && (F.fsReal < 100 || F.slowSource === 'guess')) sc -= 1;
     if (/height|rsi/.test(m.key) && F.slowSource === 'guess') sc -= 1;
     if (F.legLen < 60) sc -= 1;
+    if (m.key === 'armAngle') sc -= 1;                 // depends on the exact release frame, which the ball would show better
     m.conf = sc >= 1 ? 'Medium' : 'Low';
   }
   if (!still) res.warnings.push('The camera followed the athlete, so speeds, angles of travel and distances are left out. Use a tripod to get them.');

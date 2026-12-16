@@ -70,7 +70,7 @@ export function formScore(A) {
 }
 
 // ---------- field events, sprint start and hurdles ----------
-import { fieldMistake, fieldGood } from './events.js?v=20261215.1128';
+import { fieldMistake, fieldGood } from './events.js?v=20261216.0955';
 const sevOf = (m) => { const r = m.hi != null && m.lo != null ? m.hi - m.lo : Math.abs(m.hi ?? m.lo) || 10; return m.side === 'hi' ? (m.value - m.hi) / r : (m.lo - m.value) / r; };
 export function buildFieldMistakes(A, eventId) {
   const L = [];

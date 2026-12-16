@@ -7,6 +7,8 @@ const J = 'Juniors usually sit at the easier end of this range; work towards it 
 
 // metric spec: key, label, unit, lo, hi, info (what it is), j (joint to circle), digits,
 //   needsStill (needs a still camera), needsHeight, lo/hi: { t, why, fix, drill }, good
+import { CRICKET } from './events-cricket.js?v=20261216.0955';
+
 export const EVENTS = [
   {
     id: 'running', group: 'run', name: 'Running (general)', short: 'Running', family: 'run', profile: 'general', views: ['side', 'back'],
@@ -539,9 +541,10 @@ export const EVENTS = [
       ] },
     ],
   },
+  ...CRICKET,
 ];
 
-export const GROUPS = [['run', 'Sprints and running'], ['hurdle', 'Hurdles and steeplechase'], ['jump', 'Jumps'], ['throw', 'Throws'], ['train', 'Training']];
+export const GROUPS = [['run', 'Sprints and running'], ['hurdle', 'Hurdles and steeplechase'], ['jump', 'Jumps'], ['throw', 'Throws'], ['train', 'Training'], ['cricket', 'Cricket']];
 export const EVENT = Object.fromEntries(EVENTS.map((e) => [e.id, e]));
 export const JUNIOR_NOTE = J;
 
