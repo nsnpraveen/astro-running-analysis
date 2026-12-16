@@ -13,9 +13,9 @@
 import {
   cleanFrames, filterSeries, toPts, detectContactsH, LEGS, kneeFlex, thighAngle, shinAngle, trunkLean, midHip,
   ang3, poseAt, timeAt, median, pct, mad, movingAvgNaN, stepPeriodFrames, SHOULDER_HEIGHT,
-} from './analysis.js?v=20261216.0955';
-import { EVENT, specsFor } from './events.js?v=20261216.0955';
-import { CRICKET_ANALYSERS } from './cricket.js?v=20261216.0955';
+} from './analysis.js?v=20261216.1526';
+import { EVENT, specsFor } from './events.js?v=20261216.1526';
+import { CRICKET_ANALYSERS } from './cricket.js?v=20261216.1526';
 
 const DEG = 180 / Math.PI;
 const X = (P, k) => P[k * 3], Y = (P, k) => P[k * 3 + 1], Vv = (P, k) => P[k * 3 + 2];

@@ -93,3 +93,20 @@ test('cricket: shot and delivery types, batter / bowler wording', async ({ page 
   await expect(page.locator('#exercise option')).toHaveText(['Fast / medium pace', 'Spin']);
   await expect(page.locator('#startAn')).toHaveText('Analyse this bowler');
 });
+
+test('video still works when the phone video encoder stalls; PDF never waits on it', async ({ page }) => {
+  // an encoder that accepts frames but never produces output (seen on some iPhones)
+  await page.evaluate(() => {
+    window.VideoEncoder = class { constructor() { this.encodeQueueSize = 0; } static async isConfigSupported(c) { return { supported: true, config: c }; }
+      configure() {} encode() { this.encodeQueueSize++; } flush() { return new Promise(() => {}); } close() {} };
+  });
+  await page.setInputFiles('#file', here('./fixtures/blank-1280x720-30fps.mp4'));
+  await expect(page.locator('#pickBar')).toBeVisible();
+  await page.click('#startAll');
+  await expect(page.locator('#report')).toHaveClass(/on/, { timeout: 180000 });
+  await page.click('#dlVideo');
+  await expect(page.locator('.ready[data-kind="Video"]')).toBeVisible({ timeout: 240000 });
+  await expect(page.locator('#dlPdf')).toBeEnabled();
+  await page.click('#dlPdf');
+  await expect(page.locator('.ready[data-kind="PDF report"]')).toBeVisible({ timeout: 60000 });
+});

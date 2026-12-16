@@ -1,13 +1,13 @@
 // Astro Sports and Fitness – track and field technique analysis (UI, viewer, exports).
 // Pure maths: analysis.js (running) and field.js (other events); coaching text: coach.js and events.js.
-import { smoothFrames, analyze, frameReadout, LEGS, kneeFlex, trunkLean, thighAngle, kneeInward, pelvisTilt } from './analysis.js?v=20261216.0955';
-import { fmt, vfmt, digitsFor, rangeText, buildMistakes, buildStrengths, formScore, buildFieldMistakes, buildFieldStrengths } from './coach.js?v=20261216.0955';
-import { EVENTS, EVENT, GROUPS } from './events.js?v=20261216.0955';
-import { analyzeEvent } from './field.js?v=20261216.0955';
+import { smoothFrames, analyze, frameReadout, LEGS, kneeFlex, trunkLean, thighAngle, kneeInward, pelvisTilt } from './analysis.js?v=20261216.1526';
+import { fmt, vfmt, digitsFor, rangeText, buildMistakes, buildStrengths, formScore, buildFieldMistakes, buildFieldStrengths } from './coach.js?v=20261216.1526';
+import { EVENTS, EVENT, GROUPS } from './events.js?v=20261216.1526';
+import { analyzeEvent } from './field.js?v=20261216.1526';
 {
 const $ = (id) => document.getElementById(id);
 // ---------- version check: GitHub Pages and browsers cache files for a while ----------
-const APP_VERSION = '20261216.0955';
+const APP_VERSION = '20261216.1526';
 $('ver').textContent = `Astro Sports and Fitness · version ${APP_VERSION}`;
 async function checkUpdate() {
   try {
@@ -40,7 +40,7 @@ try { const h = +localStorage.getItem('gait.height'); if (h) { S.height = h; $('
 // ---------- engine ----------
 async function loadEngine() {
   const eng = $('engine');
-  const { FilesetResolver, PoseLandmarker } = await import('../vendor/mediapipe/vision_bundle.mjs?v=20261216.0955');
+  const { FilesetResolver, PoseLandmarker } = await import('../vendor/mediapipe/vision_bundle.mjs?v=20261216.1526');
   const r = await fetch('./models/pose_landmarker_full.task');
   if (!r.ok) throw new Error('model ' + r.status);
   const total = +r.headers.get('content-length') || 9398198;
@@ -723,41 +723,57 @@ function lockButtons(on) { $('dlVideo').disabled = on; $('dlPdf').disabled = on;
 const baseName = () => safeName(`Astro ${runnerName() || noun()} ${(EV().short + (EV().exercises ? ' ' + exName() : '')).toLowerCase()} analysis ${isoDay()}`);
 
 // ---------- annotated video ----------
-async function makeEncoder(canvas) {
+const withTimeout = (p, ms, msg) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(msg)), ms))]);
+// mode 'auto' tries WebCodecs (fast, exact frames) and falls back to MediaRecorder (real time) when the
+// encoder is missing, refuses the size, or stalls (seen on some iPhones).
+async function makeEncoder(canvas, mode = 'auto') {
   const w = canvas.width, h = canvas.height;
-  if ('VideoEncoder' in window && 'VideoFrame' in window) {
+  if (mode !== 'recorder' && 'VideoEncoder' in window && 'VideoFrame' in window) {
     try {
-      await loadScript('./vendor/mp4-muxer.js?v=20261216.0955');
+      await loadScript('./vendor/mp4-muxer.js?v=20261216.1526');
       for (const codec of ['avc1.640028', 'avc1.4d0028', 'avc1.42001f']) {
         const cfg = { codec, width: w, height: h, bitrate: 6000000, framerate: 30, avc: { format: 'avc' } };
-        let sup = null; try { sup = await VideoEncoder.isConfigSupported(cfg); } catch (e) {}
+        let sup = null; try { sup = await withTimeout(VideoEncoder.isConfigSupported(cfg), 4000, 'check'); } catch (e) {}
         if (!sup || !sup.supported) continue;
+        // probe: one real frame must come out within a few seconds, or this codec is no good here
+        try {
+          let got = 0; const t = new VideoEncoder({ output: () => got++, error: () => {} });
+          t.configure(cfg); const vf = new VideoFrame(canvas, { timestamp: 0 }); t.encode(vf, { keyFrame: true }); vf.close();
+          await withTimeout(t.flush(), 4000, 'probe'); try { t.close(); } catch (e) {}
+          if (!got) continue;
+        } catch (e) { console.warn('encoder probe failed', codec, e); continue; }
         const muxer = new Mp4Muxer.Muxer({ target: new Mp4Muxer.ArrayBufferTarget(), video: { codec: 'avc', width: w, height: h }, fastStart: 'in-memory' });
         let err = null, n = 0;
         const enc = new VideoEncoder({ output: (c, m) => muxer.addVideoChunk(c, m), error: (e) => (err = e) });
         enc.configure(cfg);
         return {
-          ext: 'mp4',
+          ext: 'mp4', kind: 'webcodecs',
           async add(count) {
             for (let k = 0; k < count; k++) {
               if (err) throw err;
               const vf = new VideoFrame(canvas, { timestamp: Math.round((n * 1e6) / 30), duration: Math.round(1e6 / 30) });
               enc.encode(vf, { keyFrame: n % 60 === 0 }); vf.close(); n++;
-              while (enc.encodeQueueSize > 6) await sleep(4);
+              const t0 = performance.now();
+              while (enc.encodeQueueSize > 6) { if (err) throw err; if (performance.now() - t0 > 5000) throw new Error('video encoder stalled'); await sleep(4); }
             }
           },
-          async finish() { await enc.flush(); if (err) throw err; muxer.finalize(); return new Blob([muxer.target.buffer], { type: 'video/mp4' }); },
+          async finish() { await withTimeout(enc.flush(), 30000, 'video encoder stalled'); if (err) throw err; muxer.finalize(); return new Blob([muxer.target.buffer], { type: 'video/mp4' }); },
+          close() { try { enc.close(); } catch (e) {} },
         };
       }
     } catch (e) { console.warn('WebCodecs path failed', e); }
   }
   const types = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
   const type = window.MediaRecorder && types.find((t) => MediaRecorder.isTypeSupported(t));
-  if (!type || !canvas.captureStream) throw new Error('This browser cannot make videos. Try an updated Chrome or Safari.');
-  const rec = new MediaRecorder(canvas.captureStream(30), { mimeType: type, videoBitsPerSecond: 6000000 });
+  if (!type || !canvas.captureStream) throw new Error('This browser cannot make videos. Update Safari or Chrome, or use the PDF report.');
+  // a manual-frame stream: each drawn frame is pushed explicitly, so still cards are not dropped
+  const stream = canvas.captureStream(0), track = stream.getVideoTracks()[0];
+  const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 6000000 });
   const chunks = []; rec.ondataavailable = (e) => e.data.size && chunks.push(e.data); rec.start(500);
-  return { ext: type.includes('mp4') ? 'mp4' : 'webm', async add(count) { await sleep((count * 1000) / 30); },
-    async finish() { await new Promise((r) => { rec.onstop = r; rec.stop(); }); return new Blob(chunks, { type: type.split(';')[0] }); } };
+  return { ext: type.includes('mp4') ? 'mp4' : 'webm', kind: 'recorder',
+    async add(count) { for (let k = 0; k < count; k++) { if (track.requestFrame) track.requestFrame(); await sleep(1000 / 30); } },
+    async finish() { await withTimeout(new Promise((r) => { rec.onstop = r; rec.stop(); }), 15000, 'recording did not finish'); return new Blob(chunks, { type: type.split(';')[0] }); },
+    close() { try { rec.state !== 'inactive' && rec.stop(); } catch (e) {} } };
 }
 function card(c2, w, h, lines) {
   const keep = [ctx, tw, th]; ctx = c2; tw = w; th = h;
@@ -775,13 +791,30 @@ function card(c2, w, h, lines) {
 $('dlVideo').onclick = async () => {
   if (!S.A || !S.A.ok) return;
   let release; exportLock = new Promise((r) => (release = r)); thumbJob++;
-  lockButtons(true); stopPlay();
+  lockButtons(true); stopPlay(); exStatus('Preparing video…');
   try {
+    let blob, ext;
+    try { ({ blob, ext } = await buildVideo('auto')); }
+    catch (e) {
+      if (e && e.retry === false) throw e;
+      console.warn('video: retrying with the recorder', e);
+      exStatus('Trying another way to make the video (this one plays in real time)…');
+      ({ blob, ext } = await buildVideo('recorder'));
+    }
+    const pv = $('preview'); if (pv.src) URL.revokeObjectURL(pv.src); pv.src = URL.createObjectURL(blob); pv.hidden = false;
+    offerFile(`${baseName()}.${ext}`, blob, 'Video');
+  } catch (e) { console.error(e); exStatus('Could not make the video on this phone: ' + (e.message || e) + '. The PDF report still works.'); }
+  finally { lockButtons(false); release(); thumbPromise = makeThumbs(); }
+};
+async function buildVideo(mode) {
     const [fw, fh] = outSize(1280);
     const panel = fw >= fh, ph = panel ? Math.round((fh * 0.36) / 2) * 2 : 0;
     const oc = document.createElement('canvas'); oc.width = fw; oc.height = fh + ph;
     const c2 = oc.getContext('2d');
-    const enc = await makeEncoder(oc);
+    const enc = await makeEncoder(oc, mode);
+    if (mode === 'recorder' && enc.kind !== 'recorder') throw Object.assign(new Error('no other way to make video here'), { retry: false });
+    if (mode === 'auto' && enc.kind === 'recorder') mode = 'recorder';
+  try {
     const A = S.A, L = S.mistakes, cad = A.metrics.find((m) => m.key === 'cadence'), ct = A.metrics.find((m) => m.key === 'contact');
     const stats = (A.field ? [`${L.length} mistake${L.length === 1 ? '' : 's'} found`] : [cad && `${fmt(cad.value)} steps/min`, ct && `${fmt(ct.value)} ms on the ground`, `${L.length} mistake${L.length === 1 ? '' : 's'} found`]).filter(Boolean).join(' · ');
     card(c2, oc.width, oc.height, [[BRAND, 0.06, '#ff7a4d', 700], [`${evTitle()} analysis`, 0.11, '#ffffff', 700, '"Barlow Condensed"'], [`${runnerName() || Noun()} · ${dateStr()}`, 0.05, '#c9cdd3', 500], [stats, 0.05, '#ffffff', 600]]);
@@ -825,20 +858,22 @@ $('dlVideo').onclick = async () => {
     card(c2, oc.width, oc.height, end);
     await enc.add(150);
     exStatus('Finishing video…');
-    const blob = await enc.finish();
-    const pv = $('preview'); if (pv.src) URL.revokeObjectURL(pv.src); pv.src = URL.createObjectURL(blob); pv.hidden = false;
-    offerFile(`${baseName()}.${enc.ext}`, blob, 'Video');
-  } catch (e) { console.error(e); exStatus('Could not make the video: ' + (e.message || e)); }
-  finally { lockButtons(false); release(); thumbPromise = makeThumbs(); }
-};
+    return { blob: await enc.finish(), ext: enc.ext };
+  } catch (e) {
+    enc.close();
+    if (enc.kind === 'recorder') e.retry = false;          // already the fallback: do not loop
+    throw e;
+  }
+}
 
 // ---------- PDF report ----------
 $('dlPdf').onclick = async () => {
   if (!S.A || !S.A.ok) return;
   lockButtons(true); exStatus('Making PDF…');
   try {
-    await loadScript('./vendor/jspdf.umd.min.js?v=20261216.0955');
-    await thumbPromise.catch(() => {});
+    await loadScript('./vendor/jspdf.umd.min.js?v=20261216.1526');
+    // pictures of each mistake: use them if ready, but never wait more than a few seconds
+    await Promise.race([thumbPromise.catch(() => {}), sleep(8000)]);
     const { jsPDF } = window.jspdf, doc = new jsPDF({ unit: 'mm', format: 'a4' });
     const A = S.A, L = S.mistakes, PW = 210, PH = 297, m = 14, OR = [217, 72, 31];
     const t = (s) => String(s).replace(/[^\x20-\x7E -ÿ–—‘’“”•]/g, '');

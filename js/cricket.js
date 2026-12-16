@@ -8,7 +8,7 @@
 //           landing of the front foot before release; back-foot contact (BFC) = last landing of the other foot before FFC.
 // Every shape measure is frame-based, so it does not depend on knowing the slow-motion factor.
 
-import { LEGS, kneeFlex, trunkLean, midHip, poseAt, median } from './analysis.js?v=20261216.0955';
+import { LEGS, kneeFlex, trunkLean, midHip, poseAt, median } from './analysis.js?v=20261216.1526';
 
 const DEG = 180 / Math.PI;
 const X = (P, k) => P[k * 3], Y = (P, k) => P[k * 3 + 1];

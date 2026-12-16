@@ -7,7 +7,7 @@ const J = 'Juniors usually sit at the easier end of this range; work towards it 
 
 // metric spec: key, label, unit, lo, hi, info (what it is), j (joint to circle), digits,
 //   needsStill (needs a still camera), needsHeight, lo/hi: { t, why, fix, drill }, good
-import { CRICKET } from './events-cricket.js?v=20261216.0955';
+import { CRICKET } from './events-cricket.js?v=20261216.1526';
 
 export const EVENTS = [
   {
